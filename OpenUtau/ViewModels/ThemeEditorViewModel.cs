@@ -50,6 +50,8 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial Color BarNumberColor { get; set; }
         [Reactive] public partial Color FinalPitchColor { get; set; }
         [Reactive] public partial Color TrackBackgroundAltColor { get; set; }
+        [Reactive] public partial Color ScaleHighlightColor { get; set; }
+        [Reactive] public partial Color ScaleTonicColor { get; set; }
 
         [Reactive] public partial Color WhiteKeyColorLeft { get; set; }
         [Reactive] public partial Color WhiteKeyColorRight { get; set; }
@@ -108,6 +110,10 @@ namespace OpenUtau.App.ViewModels {
             BarNumberColor = Color.Parse(themeYaml.BarNumberColor);
             FinalPitchColor = Color.Parse(themeYaml.FinalPitchColor);
             TrackBackgroundAltColor = Color.Parse(themeYaml.TrackBackgroundAltColor);
+            ScaleHighlightColor = ParseColor(themeYaml.ScaleHighlightColor,
+                ThemeManager.DefaultScaleHighlightColor(SystemAccentColor, themeYaml.IsDarkMode));
+            ScaleTonicColor = ParseColor(themeYaml.ScaleTonicColor,
+                ThemeManager.DefaultScaleTonicColor(SystemAccentColor, themeYaml.IsDarkMode));
 
             WhiteKeyColorLeft = Color.Parse(themeYaml.WhiteKeyColorLeft);
             WhiteKeyColorRight = Color.Parse(themeYaml.WhiteKeyColorRight);
@@ -216,6 +222,14 @@ namespace OpenUtau.App.ViewModels {
             this.WhenAnyValue(vm => vm.TrackBackgroundAltColor)
                 .Subscribe(v => Application.Current!.Resources["TrackBackgroundAltColor"] = v);
 
+            // Scale colours are drawn from cached brushes, so reload them for a live preview.
+            this.WhenAnyValue(vm => vm.ScaleHighlightColor, vm => vm.ScaleTonicColor)
+                .Subscribe(v => {
+                    Application.Current!.Resources["ScaleHighlightColor"] = v.Item1;
+                    Application.Current!.Resources["ScaleTonicColor"] = v.Item2;
+                    ThemeManager.LoadTheme();
+                });
+
 
             this.WhenAnyValue(vm => vm.WhiteKeyColorLeft)
                 .Subscribe(v => Application.Current!.Resources["WhiteKeyColorLeft"] = v);
@@ -305,6 +319,10 @@ namespace OpenUtau.App.ViewModels {
             BarNumberColor = ParseColor(t.BarNumberColor, BarNumberColor);
             FinalPitchColor = ParseColor(t.FinalPitchColor, FinalPitchColor);
             TrackBackgroundAltColor = ParseColor(t.TrackBackgroundAltColor, TrackBackgroundAltColor);
+            ScaleHighlightColor = ParseColor(t.ScaleHighlightColor,
+                ThemeManager.DefaultScaleHighlightColor(SystemAccentColor, t.IsDarkMode));
+            ScaleTonicColor = ParseColor(t.ScaleTonicColor,
+                ThemeManager.DefaultScaleTonicColor(SystemAccentColor, t.IsDarkMode));
             WhiteKeyColorLeft = ParseColor(t.WhiteKeyColorLeft, WhiteKeyColorLeft);
             WhiteKeyColorRight = ParseColor(t.WhiteKeyColorRight, WhiteKeyColorRight);
             WhiteKeyNameColor = ParseColor(t.WhiteKeyNameColor, WhiteKeyNameColor);
@@ -351,6 +369,8 @@ namespace OpenUtau.App.ViewModels {
                 BarNumberColor = BarNumberColor.ToString(),
                 FinalPitchColor = FinalPitchColor.ToString(),
                 TrackBackgroundAltColor = TrackBackgroundAltColor.ToString(),
+                ScaleHighlightColor = ScaleHighlightColor.ToString(),
+                ScaleTonicColor = ScaleTonicColor.ToString(),
 
                 WhiteKeyColorLeft = WhiteKeyColorLeft.ToString(),
                 WhiteKeyColorRight = WhiteKeyColorRight.ToString(),
@@ -401,6 +421,8 @@ namespace OpenUtau.App.ViewModels {
                 BarNumberColor = Color.FromUInt32(0xFFD0D0D0);
                 FinalPitchColor = Color.FromUInt32(0xFFD0D0D0);
                 TrackBackgroundAltColor = Color.FromUInt32(0xFF404040);
+                ScaleHighlightColor = ThemeManager.DefaultScaleHighlightColor(MainColorA, true);
+                ScaleTonicColor = ThemeManager.DefaultScaleTonicColor(MainColorA, true);
 
                 WhiteKeyColorLeft = ColorMultiply(MainColorB, 0.9f);
                 WhiteKeyColorRight = MainColorB; 
@@ -441,6 +463,8 @@ namespace OpenUtau.App.ViewModels {
                 BarNumberColor = Color.FromUInt32(0xFFB0B0B0);
                 FinalPitchColor = Color.FromUInt32(0xFFC0C0C0);
                 TrackBackgroundAltColor = Color.FromUInt32(0xFFF0F0F0);
+                ScaleHighlightColor = ThemeManager.DefaultScaleHighlightColor(MainColorA, false);
+                ScaleTonicColor = ThemeManager.DefaultScaleTonicColor(MainColorA, false);
 
                 WhiteKeyColorLeft = Color.FromUInt32(0x00000000);
                 WhiteKeyColorRight = Color.FromUInt32(0x00000000);

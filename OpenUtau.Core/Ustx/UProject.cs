@@ -54,6 +54,7 @@ namespace OpenUtau.Core.Ustx {
         /// <summary>The default graph id for each renderer; tracks can override it.</summary>
         public Dictionary<string, string>? defaultExpressionGraphs;
         public int key = 0;//Music key of the project, 0 = C, 1 = C#, 2 = D, ..., 11 = B
+        public string scale = string.Empty;//Scale id from MusicScales, empty = no scale highlighting
         public List<UTimeSignature> timeSignatures;
         public List<UTempo> tempos;
         public List<UTrack> tracks;

@@ -58,6 +58,7 @@
                          TrackHeight="{Binding TrackHeight}"
                          TrackOffset="{Binding TrackOffset}"
                          Key="{Binding Key}"
+                         ScaleMask="{Binding ScaleMask}"
                          PointerWheelChanged="KeyboardPointerWheelChanged"
                          PointerPressed="KeyboardPointerPressed"
                          PointerMoved="KeyboardPointerMoved"
@@ -123,7 +124,9 @@
                          DataContext="{Binding NotesViewModel}"
                          Bounds="{Binding Bounds, Mode=OneWayToSource}"
                          TrackHeight="{Binding TrackHeight}"
-                         TrackOffset="{Binding TrackOffset}" IsPianoRoll="True"/>
+                         TrackOffset="{Binding TrackOffset}" IsPianoRoll="True"
+                         Key="{Binding Key}"
+                         ScaleMask="{Binding ScaleMask}"/>
       <c:TickBackground Grid.Row="2" Grid.RowSpan="2" Grid.Column="1" IsHitTestVisible="False"
                         Foreground="{DynamicResource TickLineBrush}"
                         Background="{DynamicResource TickLineBrushLow}"
@@ -619,6 +622,16 @@
               <Button.ContextMenu>
                 <ContextMenu Name="KeyMenu" Classes="WithCommand" Placement="BottomEdgeAlignedLeft"
                              ItemsSource="{Binding NotesViewModel.Keys}" KeyDown="OnKeyKeyDown"/>
+              </Button.ContextMenu>
+            </Button>
+            <Button Margin="2,0,0,0" Padding="4,1" Height="20" MinWidth="40" Background="Transparent" Click="OnScaleMenuButton"
+              ToolTip.Tip="{DynamicResource pianoroll.scale}">
+              <TextBlock Text="{Binding NotesViewModel.ScaleText}"
+                         FontSize="10" FontFamily="monospace"
+                         Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}"/>
+              <Button.ContextMenu>
+                <ContextMenu Name="ScaleMenu" Classes="WithCommand" Placement="BottomEdgeAlignedLeft"
+                             ItemsSource="{Binding NotesViewModel.Scales}" KeyDown="OnKeyKeyDown"/>
               </Button.ContextMenu>
             </Button>
             <ToggleButton Classes="toolbar" Margin="0" Padding="1" Height="20" Width="20" IsChecked="{Binding NotesViewModel.LivePitchNormal}"

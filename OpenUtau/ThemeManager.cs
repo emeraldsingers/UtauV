@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Styling;
 using OpenUtau.App.Controls;
 using OpenUtau.App.ViewModels;
@@ -57,6 +58,10 @@ namespace OpenUtau.App {
         public static IBrush CenterKeyNameBrush = Brushes.Black;
         public static IBrush BlackKeyBrush = Brushes.Black;
         public static IBrush BlackKeyNameBrush = Brushes.White;
+        public static IBrush ScaleHighlightBrush = Brushes.Transparent;
+        public static IBrush ScaleTonicBrush = Brushes.Transparent;
+        public static IBrush ScaleMarkerBrush = Brushes.Transparent;
+        public static IBrush ScaleTonicMarkerBrush = Brushes.Transparent;
         public static IBrush ExpBrush = Brushes.White;
         public static IBrush ExpNameBrush = Brushes.Black;
         public static IBrush ExpShadowBrush = Brushes.Gray;
@@ -330,6 +335,45 @@ namespace OpenUtau.App {
                     ExpShadowNameBrush = CenterKeyNameBrush;
                 }
             }
+            SetScaleBrushes();
+        }
+
+        /// <summary>
+        /// Default alpha for scale highlight overlays. Dark themes need a bit more
+        /// opacity to be visible over dark rows, light themes less to avoid washing out notes.
+        /// </summary>
+        public static Color DefaultScaleHighlightColor(Color accent, bool isDark)
+            => Color.FromArgb(isDark ? (byte)0x24 : (byte)0x1C, accent.R, accent.G, accent.B);
+        public static Color DefaultScaleTonicColor(Color accent, bool isDark)
+            => Color.FromArgb(isDark ? (byte)0x50 : (byte)0x40, accent.R, accent.G, accent.B);
+
+        private static void SetScaleBrushes() {
+            if (Application.Current == null) {
+                return;
+            }
+            IResourceDictionary resDict = Application.Current.Resources;
+            var themeVariant = ThemeVariant.Default;
+            Color accent = Color.FromRgb(0x4E, 0xA6, 0xEA);
+            if (resDict.TryGetResource("SystemAccentColor", themeVariant, out var accentObj) && accentObj is Color accentColor) {
+                accent = accentColor;
+            }
+            Color highlight = resDict.TryGetResource("ScaleHighlightColor", themeVariant, out var h) && h is Color hc
+                ? hc : DefaultScaleHighlightColor(accent, IsDarkMode);
+            Color tonic = resDict.TryGetResource("ScaleTonicColor", themeVariant, out var t) && t is Color tc
+                ? tc : DefaultScaleTonicColor(accent, IsDarkMode);
+            if (Preferences.Default.UseTrackColor &&
+                resDict.TryGetResource("SelectedTrackAccentBrush", themeVariant, out var trackObj) &&
+                trackObj is ISolidColorBrush trackBrush) {
+                // Follow the track colour but keep the theme's chosen intensity,
+                // so a blue highlight never sits on top of e.g. a pink track.
+                var c = trackBrush.Color;
+                highlight = Color.FromArgb(highlight.A, c.R, c.G, c.B);
+                tonic = Color.FromArgb(tonic.A, c.R, c.G, c.B);
+            }
+            ScaleHighlightBrush = new ImmutableSolidColorBrush(highlight);
+            ScaleTonicBrush = new ImmutableSolidColorBrush(tonic);
+            ScaleMarkerBrush = new ImmutableSolidColorBrush(Color.FromArgb(0x99, tonic.R, tonic.G, tonic.B));
+            ScaleTonicMarkerBrush = new ImmutableSolidColorBrush(Color.FromArgb(0xFF, tonic.R, tonic.G, tonic.B));
         }
 
         public static string GetString(string key) {
