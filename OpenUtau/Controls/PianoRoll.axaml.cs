@@ -1729,6 +1729,11 @@ namespace OpenUtau.App.Controls {
             KeyMenu.Open();
         }
 
+        public void OnScaleMenuButton(object sender, RoutedEventArgs args) {
+            ScaleMenu.PlacementTarget = sender as Button;
+            ScaleMenu.Open();
+        }
+
         bool MoveToNextPart(bool next) {
             var notesVm = ViewModel.NotesViewModel;
             var playVm = ViewModel.PlaybackViewModel;

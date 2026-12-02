@@ -51,6 +51,7 @@
   <system:String x:Key="command.pitch.reset">Reset pitch</system:String>
   <system:String x:Key="command.project.exp">Edit project expressions</system:String>
   <system:String x:Key="command.project.key">Change project key</system:String>
+  <system:String x:Key="command.project.scale">Change project scale</system:String>
   <system:String x:Key="command.project.tempo">Edit tempo</system:String>
   <system:String x:Key="command.project.timesignature">Edit time signature</system:String>
   <system:String x:Key="command.property.edit">Edit note(s) property</system:String>
@@ -710,6 +711,20 @@ Warning: this option removes custom presets.</system:String>
   <system:String x:Key="phoneticassistant.copy">Copy</system:String>
 
   <system:String x:Key="pianoroll.key">Key (for scale degree display)</system:String>
+  <system:String x:Key="pianoroll.scale">Scale highlighting (uses the project key as tonic)</system:String>
+  <system:String x:Key="pianoroll.scale.off">Scale: Off</system:String>
+  <system:String x:Key="pianoroll.scale.major">Major</system:String>
+  <system:String x:Key="pianoroll.scale.minor">Minor</system:String>
+  <system:String x:Key="pianoroll.scale.harmonic_minor">Harmonic Minor</system:String>
+  <system:String x:Key="pianoroll.scale.melodic_minor">Melodic Minor</system:String>
+  <system:String x:Key="pianoroll.scale.dorian">Dorian</system:String>
+  <system:String x:Key="pianoroll.scale.phrygian">Phrygian</system:String>
+  <system:String x:Key="pianoroll.scale.lydian">Lydian</system:String>
+  <system:String x:Key="pianoroll.scale.mixolydian">Mixolydian</system:String>
+  <system:String x:Key="pianoroll.scale.locrian">Locrian</system:String>
+  <system:String x:Key="pianoroll.scale.major_pentatonic">Major Pentatonic</system:String>
+  <system:String x:Key="pianoroll.scale.minor_pentatonic">Minor Pentatonic</system:String>
+  <system:String x:Key="pianoroll.scale.blues">Blues</system:String>
   <system:String x:Key="pianoroll.menu.batch">Batch Edits</system:String>
   <system:String x:Key="pianoroll.menu.batch.running">Running batch edit</system:String>
   <system:String x:Key="pianoroll.menu.external">External</system:String>
@@ -1390,6 +1405,8 @@ Rename the ignored folder to load it.</system:String>
   <system:String x:Key="themeeditor.systemaccentcolordark">System Accent Color Light</system:String>
   <system:String x:Key="themeeditor.systemaccentcolorlight">System Accent Color Dark</system:String>
   <system:String x:Key="themeeditor.trackbackgroundaltcolor">Track Background Alt Color</system:String>
+  <system:String x:Key="themeeditor.scalehighlightcolor">Scale Highlight Color</system:String>
+  <system:String x:Key="themeeditor.scaletoniccolor">Scale Tonic Highlight Color</system:String>
   <system:String x:Key="themeeditor.ticklinecolor">Tick Line Color</system:String>
   <system:String x:Key="themeeditor.whitekeycolorleft">White Key Color Left</system:String>
   <system:String x:Key="themeeditor.whitekeycolorright">White Key Color Right</system:String>

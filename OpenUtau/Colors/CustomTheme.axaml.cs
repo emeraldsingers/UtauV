@@ -101,6 +101,7 @@ public class CustomTheme {
             SetResourceColor("BarNumberColor", Default.BarNumberColor);
             SetResourceColor("FinalPitchColor", Default.FinalPitchColor);
             SetResourceColor("TrackBackgroundAltColor", Default.TrackBackgroundAltColor);
+            SetScaleColors(Default);
 
             SetResourceColor("WhiteKeyColorLeft", Default.WhiteKeyColorLeft);
             SetResourceColor("WhiteKeyColorRight", Default.WhiteKeyColorRight);
@@ -114,6 +115,19 @@ public class CustomTheme {
             SetResourceColor("BlackKeyColorRight", Default.BlackKeyColorRight);
             SetResourceColor("BlackKeyNameColor", Default.BlackKeyNameColor);
         }
+    }
+
+    /// <summary>
+    /// Themes saved before scale highlighting existed have no scale colours.
+    /// Derive them from the theme's own accent and light/dark mode instead of
+    /// falling back to a fixed colour that could clash with the theme.
+    /// </summary>
+    private static void SetScaleColors(ThemeYaml theme) {
+        Color.TryParse(theme.SystemAccentColor, out var accent);
+        Application.Current!.Resources["ScaleHighlightColor"] = Color.TryParse(theme.ScaleHighlightColor, out var h)
+            ? h : OpenUtau.App.ThemeManager.DefaultScaleHighlightColor(accent, theme.IsDarkMode);
+        Application.Current!.Resources["ScaleTonicColor"] = Color.TryParse(theme.ScaleTonicColor, out var t)
+            ? t : OpenUtau.App.ThemeManager.DefaultScaleTonicColor(accent, theme.IsDarkMode);
     }
 
     private static void SetResourceColor(string res, string colorStr) {
@@ -156,6 +170,9 @@ public class CustomTheme {
         public string BarNumberColor = "#AFA3B5";
         public string FinalPitchColor = "#C0C0C0";
         public string TrackBackgroundAltColor = "#F0F0F0";
+        // Empty = derived from SystemAccentColor and IsDarkMode.
+        public string ScaleHighlightColor = string.Empty;
+        public string ScaleTonicColor = string.Empty;
 
         public string WhiteKeyColorLeft = "Transparent";
         public string WhiteKeyColorRight = "Transparent";

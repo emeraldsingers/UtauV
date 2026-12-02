@@ -63,6 +63,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial double TrackOffset { get; set; }
         [Reactive] public partial int SnapDiv { get; set; }
         [Reactive] public partial int Key { get; set; }
+        [Reactive] public partial int ScaleMask { get; set; }
         public ObservableCollectionExtended<int> SnapTicks { get; } = new ObservableCollectionExtended<int>();
         [Reactive] public partial double PlayPosX { get; set; }
         [Reactive] public partial double PlayPosHighlightX { get; set; }
@@ -100,6 +101,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool IsSnapOn { get; set; }
         [Reactive] public partial string SnapDivText { get; set; }
         [Reactive] public partial string KeyText { get; set; }
+        [Reactive] public partial string ScaleText { get; set; }
         [Reactive] public partial Rect ExpBounds { get; set; }
         [Reactive] public partial string PrimaryKey { get; set; }
         [Reactive] public partial bool PrimaryKeyNotSupported { get; set; }
@@ -130,9 +132,11 @@ namespace OpenUtau.App.ViewModels {
         public UProject Project => DocManager.Inst.Project;
         [Reactive] public partial List<MenuItemViewModel> SnapDivs { get; set; }
         [Reactive] public partial List<MenuItemViewModel> Keys { get; set; }
+        [Reactive] public partial List<MenuItemViewModel> Scales { get; set; }
 
         public ReactiveCommand<int, RxVoid> SetSnapUnitCommand { get; set; }
         public ReactiveCommand<int, RxVoid> SetKeyCommand { get; set; }
+        public ReactiveCommand<string, RxVoid> SetScaleCommand { get; set; }
 
         // See the comments on TracksViewModel.playPosXToTickOffset
         private double playPosXToTickOffset => Bounds.Width != 0 ? ViewportTicks / Bounds.Width : 0;
@@ -182,6 +186,22 @@ namespace OpenUtau.App.ViewModels {
                 DocManager.Inst.EndUndoGroup();
                 UpdateKey();
             });
+
+            SetScaleCommand = ReactiveCommand.Create<string>(scale => {
+                if ((Project.scale ?? string.Empty) == (scale ?? string.Empty)) {
+                    return;
+                }
+                DocManager.Inst.StartUndoGroup("command.project.scale");
+                DocManager.Inst.ExecuteCmd(new ScaleCommand(Project, scale ?? string.Empty));
+                DocManager.Inst.EndUndoGroup();
+                UpdateKey();
+            });
+            Scales = MusicScales.All
+                .Select(scale => new MenuItemViewModel {
+                    Header = GetScaleName(scale),
+                    Command = SetScaleCommand,
+                    CommandParameter = scale.Id,
+                }).ToList();
 
             viewportTicks = this.WhenAnyValue(x => x.Bounds, x => x.TickWidth)
                 .Select(v => v.Item1.Width / Math.Max(v.Item2, ViewConstants.TickWidthMin))
@@ -273,6 +293,7 @@ namespace OpenUtau.App.ViewModels {
             IsSnapOn = true;
             SnapDivText = string.Empty;
             KeyText = string.Empty;
+            ScaleText = string.Empty;
 
             PlayTone = Preferences.Default.PlayTone;
             this.WhenAnyValue(x => x.PlayTone)
@@ -498,6 +519,16 @@ namespace OpenUtau.App.ViewModels {
         private void UpdateKey() {
             Key = userKey;
             KeyText = "1=" + MusicMath.KeysInOctave[userKey].Item1;
+            var scale = MusicScales.Get(Project.scale);
+            ScaleMask = scale.Mask;
+            ScaleText = scale.Mask == 0
+                ? GetScaleName(scale)
+                : $"{MusicMath.KeysInOctave[userKey].Item1} {GetScaleName(scale)}";
+        }
+
+        private static string GetScaleName(MusicScales.Scale scale) {
+            string id = string.IsNullOrEmpty(scale.Id) ? "off" : scale.Id;
+            return ThemeManager.TryGetString($"pianoroll.scale.{id}", out var name) ? name : scale.Name;
         }
 
         public void OnXZoomed(Point position, double delta) {
@@ -1487,6 +1518,9 @@ namespace OpenUtau.App.ViewModels {
         public void OnNext(UCommand cmd, bool isUndo) {
             if (cmd is SetPreservedRangesCommand) {
                 MessageBus.Current.SendMessage(new NotesRefreshEvent());
+            }
+            if (cmd is KeyCommand || cmd is ScaleCommand || cmd is LoadProjectNotification) {
+                UpdateKey();
             }
             if (cmd is UNotification notif) {
                 if (cmd is LoadPartNotification loadPart) {

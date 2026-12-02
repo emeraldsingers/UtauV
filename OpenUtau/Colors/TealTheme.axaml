@@ -25,6 +25,9 @@
   <Color x:Key="BarNumberColor">#B2BEC6</Color>
   <Color x:Key="FinalPitchColor">#68737B</Color>
   <Color x:Key="TrackBackgroundAltColor">#2A3339</Color>
+  <!--Scale highlighting (in-scale rows / tonic rows), alpha blended over the grid-->
+  <Color x:Key="ScaleHighlightColor">#245FAE8B</Color>
+  <Color x:Key="ScaleTonicColor">#505FAE8B</Color>
   <Color x:Key="WarningColor">#433519</Color>
   <Color x:Key="WhiteKeyColorLeft">#4E5961</Color>
   <Color x:Key="WhiteKeyColorRight">#4E5961</Color>

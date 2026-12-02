@@ -152,6 +152,14 @@
               <TextBlock VerticalAlignment="Center" Text="{DynamicResource themeeditor.trackbackgroundaltcolor}"/>
               <ColorPicker Color="{Binding TrackBackgroundAltColor}" ColorSpectrumShape="Ring" HorizontalAlignment="Right"/>
             </Panel>
+            <Panel>
+              <TextBlock VerticalAlignment="Center" Text="{DynamicResource themeeditor.scalehighlightcolor}"/>
+              <ColorPicker Color="{Binding ScaleHighlightColor}" ColorSpectrumShape="Ring" IsAlphaEnabled="True" HorizontalAlignment="Right"/>
+            </Panel>
+            <Panel>
+              <TextBlock VerticalAlignment="Center" Text="{DynamicResource themeeditor.scaletoniccolor}"/>
+              <ColorPicker Color="{Binding ScaleTonicColor}" ColorSpectrumShape="Ring" IsAlphaEnabled="True" HorizontalAlignment="Right"/>
+            </Panel>
             <Separator Margin="0"/>
             <Panel>
               <TextBlock VerticalAlignment="Center" Text="{DynamicResource themeeditor.whitekeycolorleft}"/>

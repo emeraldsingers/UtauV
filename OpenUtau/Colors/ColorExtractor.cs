@@ -191,6 +191,8 @@ namespace OpenUtau.Colors {
                 BarNumberColor = Hex(muted),
                 FinalPitchColor = Hex(muted),
                 TrackBackgroundAltColor = Hex(ShiftLuma(bg, isDark ? 0.04 : -0.03)),
+                ScaleHighlightColor = HexArgb(OpenUtau.App.ThemeManager.DefaultScaleHighlightColor(accent, isDark)),
+                ScaleTonicColor = HexArgb(OpenUtau.App.ThemeManager.DefaultScaleTonicColor(accent, isDark)),
                 WhiteKeyColorLeft = Hex(ShiftLuma(bg, isDark ? 0.08 : -0.06)),
                 WhiteKeyColorRight = Hex(ShiftLuma(bg, isDark ? 0.04 : -0.03)),
                 WhiteKeyNameColor = Hex(Blend(fg, accent, 0.6)),
@@ -330,6 +332,10 @@ namespace OpenUtau.Colors {
 
         private static string Hex(Color c) {
             return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+
+        private static string HexArgb(Color c) {
+            return $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
         }
     }
 }

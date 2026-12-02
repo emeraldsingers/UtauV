@@ -152,6 +152,18 @@ namespace OpenUtau.Core {
         public override void Unexecute() => project.key = oldKey;
     }
 
+    public class ScaleCommand : ProjectCommand {
+        public readonly string oldScale;
+        public readonly string newScale;
+        public ScaleCommand(UProject project, string scale) : base(project) {
+            oldScale = project.scale ?? string.Empty;
+            newScale = scale ?? string.Empty;
+        }
+        public override string ToString() => $"Change scale from {oldScale} to {newScale}";
+        public override void Execute() => project.scale = newScale;
+        public override void Unexecute() => project.scale = oldScale;
+    }
+
     public class ConfigureExpressionsCommand : ProjectCommand {
         readonly UExpressionDescriptor[] oldProjectDescriptors;
         readonly UExpressionDescriptor[] newProjectDescriptors;

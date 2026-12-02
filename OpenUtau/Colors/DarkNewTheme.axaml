@@ -32,6 +32,9 @@
   <Color x:Key="BarNumberColor">#B0ABBC</Color>
   <Color x:Key="FinalPitchColor">#C0BACD</Color>
   <Color x:Key="TrackBackgroundAltColor">#302C38</Color>
+  <!--Scale highlighting (in-scale rows / tonic rows), alpha blended over the grid-->
+  <Color x:Key="ScaleHighlightColor">#244EA6EA</Color>
+  <Color x:Key="ScaleTonicColor">#504EA6EA</Color>
   
   <Color x:Key="WarningColor">#433519</Color>
 
