@@ -10,6 +10,12 @@ using OpenUtau.Core;
 namespace OpenUtau.Core.Format {
     // Synthv Studio SVR2 (SV1)
     public static class SVP {
+        public static void Save(string svpFilePath, UProject project) =>
+            SVPWriter.Save(svpFilePath, project, SVPWriter.SvpFormat.Sv2);
+
+        public static void SaveSv1(string svpFilePath, UProject project) =>
+            SVPWriter.Save(svpFilePath, project, SVPWriter.SvpFormat.Sv1);
+
         public static UProject Load(string svpFilePath, SvpImportOptions options = null) {
             try {
 var json = File.ReadAllText(svpFilePath).TrimEnd('\0');
@@ -33,6 +39,7 @@ var json = File.ReadAllText(svpFilePath).TrimEnd('\0');
         private static UProject ConvertToUstx(SVPProject svpProject, string svpFilePath, SvpImportOptions options) {
             var project = new UProject { };
             Ustx.AddDefaultExpressions(project);
+            project.tracks.Clear();
 
             project.RegisterExpression(new UExpressionDescriptor("tension (curve)", Ustx.TENC, -100, 100, 0) { type = UExpressionType.Curve });
             project.RegisterExpression(new UExpressionDescriptor("breathiness (curve)", Ustx.BREC, -100, 100, 0) { type = UExpressionType.Curve });
@@ -184,7 +191,7 @@ var json = File.ReadAllText(svpFilePath).TrimEnd('\0');
                             if (options.Vibrato && (dF0Vbr ?? 0) > 0) {
                                 note.vibrato.depth = (float)(dF0Vbr.Value * 100);
                                 note.vibrato.period = (float)(1000.0 / (fF0Vbr ?? 5.5));
-                                double noteSec = (duration * project.resolution) / 705600000.0;
+                                double noteSec = Math.Max(0.001, (timeAxis.TickPosToMsPos(partPosTick + tickOff) - timeAxis.TickPosToMsPos(partPosTick + tickOn)) / 1000.0);
                                 note.vibrato.length = (float)Math.Max(0, Math.Min(100, (Math.Max(0, noteSec - (tF0VbrStart ?? 0.25)) / noteSec) * 100.0));
                             }
 
@@ -511,6 +518,7 @@ if (kvp.Value.GetValueKind() == JsonValueKind.Object) {
         private static UProject ConvertToUstx(SVPProject svpProject, string svpFilePath, SvpImportOptions options) {
             var project = new UProject { };
             Ustx.AddDefaultExpressions(project);
+            project.tracks.Clear();
 
             project.RegisterExpression(new UExpressionDescriptor("tension (curve)", Ustx.TENC, -100, 100, 0) { type = UExpressionType.Curve });
             project.RegisterExpression(new UExpressionDescriptor("breathiness (curve)", Ustx.BREC, -100, 100, 0) { type = UExpressionType.Curve });
@@ -670,7 +678,7 @@ if (kvp.Value.GetValueKind() == JsonValueKind.Object) {
                             if (options.Vibrato && (dF0Vbr ?? 0) > 0) {
                                 note.vibrato.depth = (float)(dF0Vbr.Value * 100);
                                 note.vibrato.period = (float)(1000.0 / (fF0Vbr ?? 5.5));
-                                double noteSec = (duration * project.resolution) / 705600000.0;
+                                double noteSec = Math.Max(0.001, (timeAxis.TickPosToMsPos(partPosTick + tickOff) - timeAxis.TickPosToMsPos(partPosTick + tickOn)) / 1000.0);
                                 note.vibrato.length = (float)Math.Max(0, Math.Min(100, (Math.Max(0, noteSec - (tF0VbrStart ?? 0.25)) / noteSec) * 100.0));
                             }
 
