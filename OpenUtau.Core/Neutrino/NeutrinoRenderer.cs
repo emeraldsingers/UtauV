@@ -60,8 +60,8 @@ namespace OpenUtau.Core.Neutrino {
 
         public override bool SupportsRenderPitch => true;
 
-        public override bool SupportsExpression(UExpressionDescriptor descriptor) {
-            return supportedExp.Contains(descriptor.abbr);
+        public override bool SupportsExpression(Doc.ExpressionDescriptorDoc descriptor) {
+            return supportedExp.Contains(descriptor.Abbr);
         }
 
         protected NeutrinoSinger singer;
@@ -170,162 +170,64 @@ namespace OpenUtau.Core.Neutrino {
             }
         }
 
-        public override Task<RenderResult> Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null) {
-            var task = Task.Run(() => {
-                lock (lockObj) {
-                    if (cancellation.IsCancellationRequested) {
-                        return new RenderResult();
-                    }
-                    string progressInfo = $"Track {trackNo + 1}: {this} \"{string.Join(" ", phrase.phones.Select(p => p.phoneme))}\"";
-                    progress.Complete(0, progressInfo);
-                    this.singer = phrase.singer as NeutrinoSinger;
-                    // The renderer instance is reused for the whole track, so switching the
-                    // singer to another NEUTRINO version must re-resolve the paths and dictionary.
-                    if (g2p == null || string.IsNullOrEmpty(NeutrinoExe) || setUpVersion != Version) {
-                        SetUp();
-                    }
-                    var result = Layout(phrase);
-                    var hash = HashPhraseGroups(phrase);
-                    string tmpPath = Path.Join(PathManager.Inst.CachePath, $"ne-{phrase.preEffectHash:x16}_temp");
-                    if (!Directory.Exists(tmpPath)) {
-                        Directory.CreateDirectory(tmpPath);
-                    }
-                    int toneShift = phrase.phones[0] != null ? phrase.phones[0].toneShift : 0;
-                    ulong frameHash = HashPhraseFrames(phrase);
-                    string wavPath = Path.Join(tmpPath, $"ne-{frameHash}.wav");
-                    string f0Path = Path.Join(tmpPath, $"ne-{frameHash}.f0");
-                    string editorf0Path = Path.Join(tmpPath, $"ne-{frameHash}-edit.f0");
-                    string melspecPath = Path.Join(tmpPath, $"ne-{frameHash}.melspec");
-                    string mgcPath = Path.Join(tmpPath, $"ne-{frameHash}.mgc");
-                    string bapPath = Path.Join(tmpPath, $"ne-{frameHash}.bap");
-                    fullScorePath = Path.Join(tmpPath, $"ne-{hash}_full_score.lab");
-                    monoTimingPath = Path.Join(tmpPath, $"ne-{hash}_mono_timing.lab");
-                    string modelDir = NeutrinoUtils.ModelDir(this.singer);
-                    int numThreads = Preferences.Default.NumRenderThreads;
-                    if (!File.Exists(fullScorePath) && !File.Exists(monoTimingPath)) {
-                        ProcessPart(phrase);
-                    }
-                    var flag1 = phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(NTYP));
-                    string eng = string.Empty;
-                    if (flag1 != null) {
-                        eng = flag1.Item1;
-                    }
-                    string ArgParam = string.Empty;
-                    if (Version == NeutrinoVersion.V27) {
-                        if (eng.Equals(NeutrinoRenderType.NSF.ToString())) {
-                            var flag2 = phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(NMOD));
-                            string nsf = "vs";
-                            if (flag2 != null) {
-                                if (flag2.Item2 == 4) {
-                                    nsf = NsfModel.va.ToString();
-                                    sampleRate = 48000;
-                                } else if (flag2.Item2 == 3) {
-                                    nsf = NsfModel.vs.ToString();
-                                    sampleRate = 48000;
-                                } else if (flag2.Item2 == 2) {
-                                    nsf = NsfModel.ve.ToString();
-                                    sampleRate = 24000;
-                                }
-                            }
-                            if (!File.Exists(f0Path) || !File.Exists(melspecPath)) {
-                                ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{modelDir}\" -s -n 1 -o {numThreads} -k {toneShift} -m -t";
-                                if (existNeutrinoClient) {
-                                    ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
-                                } else {
-                                    ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
-                                }
-                            }
-                            if (cancellation.IsCancellationRequested) {
-                                return new RenderResult();
-                            }
-                            if (!File.Exists(wavPath) && File.Exists(f0Path) && File.Exists(melspecPath)) {
-                                if (phrase.phones[0].direct) {
-                                    ArgParam = $"\"{f0Path}\" \"{melspecPath}\" \"{modelDir}{nsf}.bin\" \"{wavPath}\" -l \"{monoTimingPath}\" -n 1 -p {numThreads} -s{(int)sampleRate / 1000} -m -t";
-                                } else {
-                                    double[] f0 = LoadFile(f0Path);
-                                    double[] melspec = LoadFile(melspecPath);
-                                    int totalFrames = f0.Length;
-                                    int headFrames = (int)Math.Round(headMs / framePeriod);
-                                    int tailFrames = (int)Math.Round(tailMs / framePeriod);
-                                    double[] editorF0 = SampleCurve(phrase, phrase.pitches, 0, framePeriod, totalFrames, headFrames, tailFrames, x => MusicMath.ToneToFreq(x * 0.01));
-                                    SaveFile(editorf0Path, editorF0);
-                                    ArgParam = $"\"{editorf0Path}\" \"{melspecPath}\" \"{modelDir}{nsf}.bin\" \"{wavPath}\" -l \"{monoTimingPath}\" -n 1 -p {numThreads} -s{(int)sampleRate / 1000} -m -t";
-                                }
-                                if (File.Exists(VocoderClientExe)) {
-                                    ProcessRunner.Run(VocoderClientExe, ArgParam, Log.Logger);
-                                } else {
-                                    ProcessRunner.Run(NsfExe, ArgParam, Log.Logger);
-                                }
-                                if (!File.Exists(wavPath)) {
-                                    Log.Error($"NEUTRINO produced no wav at {wavPath}. args: {ArgParam}");
-                                    result.samples = new float[0];
-                                    return result;
-                                }
-                            }
-                        } else {
-                            if (!File.Exists(f0Path) || !File.Exists(mgcPath) || !File.Exists(bapPath)) {
-                                ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{modelDir}\" -w \"{mgcPath}\" \"{bapPath}\" -s -n 1 -o {numThreads} -k {toneShift} -m -t";
-                                if (existNeutrinoClient) {
-                                    ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
-                                } else {
-                                    ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
-                                }
-                            }
-                            if (cancellation.IsCancellationRequested) {
-                                return new RenderResult();
-                            }
-                            if (!File.Exists(wavPath) && File.Exists(f0Path) && File.Exists(mgcPath) && File.Exists(bapPath)) {
-                                if (phrase.phones[0].direct) {
-                                    float gender = 1f + (phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(Format.Ustx.GEN)).Item2 / 100f) ?? 1f;
-                                    float breathiness = phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(Format.Ustx.BRE)).Item2 ?? 0f;
-                                    ArgParam = $"\"{f0Path}\" \"{mgcPath}\" \"{bapPath}\" \"{wavPath}\" -n 1 -m {gender} -b {breathiness} -t";
-                                    // vocoder_server only speaks NSF. Handing it the WORLD
-                                    // arguments kills the server, so always run WORLD directly.
-                                    ProcessRunner.Run(WorldExe, ArgParam, Log.Logger);
-                                    if (!File.Exists(wavPath)) {
-                                    Log.Error($"NEUTRINO produced no wav at {wavPath}. args: {ArgParam}");
-                                    result.samples = new float[0];
-                                    return result;
-                                }
-                                } else {
-                                    double[] f0 = LoadFile(f0Path);
-                                    double[] mgc = LoadFile(mgcPath);
-                                    double[] bap = LoadFile(bapPath);
-                                    int totalFrames = f0.Length;
-                                    int headFrames = (int)Math.Round(headMs / framePeriod);
-                                    int tailFrames = (int)Math.Round(tailMs / framePeriod);
-
-                                    var editorF0 = SampleCurve(phrase, phrase.pitches, 0, framePeriod, totalFrames, headFrames, tailFrames, x => MusicMath.ToneToFreq(x * 0.01));
-                                    var gender = SampleCurve(phrase, phrase.gender, 0.5, framePeriod, totalFrames, headFrames, tailFrames, x => 0.5 + 0.005 * x);
-                                    var tension = SampleCurve(phrase, phrase.tension, 0.5, framePeriod, totalFrames, headFrames, tailFrames, x => 0.5 + 0.005 * x);
-                                    var breathiness = SampleCurve(phrase, phrase.breathiness, 0.5, framePeriod, totalFrames, headFrames, tailFrames, x => 0.5 + 0.005 * x);
-                                    var voicing = SampleCurve(phrase, phrase.voicing, 1.0, framePeriod, totalFrames, headFrames, tailFrames, x => 0.01 * x);
-
-                                    for (int i = 0; i < f0.Length; i++) {
-                                        if (f0[i] < 50) {
-                                            editorF0[i] = 0;
-                                        }
-                                    }
-
-                                    var samples = Worldline.WorldSynthesis(
-                                        editorF0,
-                                        mgc, true, 60,
-                                        bap, true, 2048,
-                                        framePeriod, sampleRate,
-                                        gender, tension, breathiness, voicing);
-                                    result.samples = samples.Select(d => (float)d).ToArray();
-                                    Wave.CorrectSampleScale(result.samples);
-                                    var signal = new DiscreteSignal(sampleRate, result.samples);
-                                    signal = Operation.Resample(signal, 44100);
-                                    result.samples = signal.Samples;
-                                    Wave.WriteMono16Wav(wavPath, result.samples);
-                                }
+        public override RenderResult Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null) {
+            lock (lockObj) {
+                if (cancellation.IsCancellationRequested) {
+                    return new RenderResult();
+                }
+                string progressInfo = $"Track {trackNo + 1}: {this} \"{string.Join(" ", phrase.phones.Select(p => p.phoneme))}\"";
+                progress.Complete(0, progressInfo);
+                this.singer = phrase.singer as NeutrinoSinger;
+                // The renderer instance is reused for the whole track, so switching the
+                // singer to another NEUTRINO version must re-resolve the paths and dictionary.
+                if (g2p == null || string.IsNullOrEmpty(NeutrinoExe) || setUpVersion != Version) {
+                    SetUp();
+                }
+                var result = Layout(phrase);
+                var hash = HashPhraseGroups(phrase);
+                string tmpPath = Path.Join(PathManager.Inst.CachePath, $"ne-{phrase.preEffectHash:x16}_temp");
+                if (!Directory.Exists(tmpPath)) {
+                    Directory.CreateDirectory(tmpPath);
+                }
+                int toneShift = phrase.phones[0] != null ? phrase.phones[0].toneShift : 0;
+                ulong frameHash = HashPhraseFrames(phrase);
+                string wavPath = Path.Join(tmpPath, $"ne-{frameHash}.wav");
+                string f0Path = Path.Join(tmpPath, $"ne-{frameHash}.f0");
+                string editorf0Path = Path.Join(tmpPath, $"ne-{frameHash}-edit.f0");
+                string melspecPath = Path.Join(tmpPath, $"ne-{frameHash}.melspec");
+                string mgcPath = Path.Join(tmpPath, $"ne-{frameHash}.mgc");
+                string bapPath = Path.Join(tmpPath, $"ne-{frameHash}.bap");
+                fullScorePath = Path.Join(tmpPath, $"ne-{hash}_full_score.lab");
+                monoTimingPath = Path.Join(tmpPath, $"ne-{hash}_mono_timing.lab");
+                string modelDir = NeutrinoUtils.ModelDir(this.singer);
+                int numThreads = Preferences.Default.NumRenderThreads;
+                if (!File.Exists(fullScorePath) && !File.Exists(monoTimingPath)) {
+                    ProcessPart(phrase);
+                }
+                var flag1 = phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(NTYP));
+                string eng = string.Empty;
+                if (flag1 != null) {
+                    eng = flag1.Item1;
+                }
+                string ArgParam = string.Empty;
+                if (Version == NeutrinoVersion.V27) {
+                    if (eng.Equals(NeutrinoRenderType.NSF.ToString())) {
+                        var flag2 = phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(NMOD));
+                        string nsf = "vs";
+                        if (flag2 != null) {
+                            if (flag2.Item2 == 4) {
+                                nsf = NsfModel.va.ToString();
+                                sampleRate = 48000;
+                            } else if (flag2.Item2 == 3) {
+                                nsf = NsfModel.vs.ToString();
+                                sampleRate = 48000;
+                            } else if (flag2.Item2 == 2) {
+                                nsf = NsfModel.ve.ToString();
+                                sampleRate = 24000;
                             }
                         }
-                    } else if (Version == NeutrinoVersion.V3) {
-                        // F0ファイル生成
-                        if (!File.Exists(f0Path)) {
-                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-melspec --skip-wav -k {toneShift} -m -t";
+                        if (!File.Exists(f0Path) || !File.Exists(melspecPath)) {
+                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{modelDir}\" -s -n 1 -o {numThreads} -k {toneShift} -m -t";
                             if (existNeutrinoClient) {
                                 ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
                             } else {
@@ -335,41 +237,23 @@ namespace OpenUtau.Core.Neutrino {
                         if (cancellation.IsCancellationRequested) {
                             return new RenderResult();
                         }
-                        //メルスペクトグラムファイル生成
-                        if (File.Exists(f0Path) && !File.Exists(melspecPath)) {
-                            if (phrase.phones[0].direct) {
-                                ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-wav -k {toneShift} -m -t";
-                            } else {
-                                double[] f0 = LoadFile(f0Path);
-                                int totalFrames = f0.Length;
-                                int headFrames = (int)Math.Ceiling(headMs / 1000.0 * 99.84);
-                                int tailFrames = (int)Math.Floor(tailMs / 1000.0 * 99.84);
-                                var editorF0 = SampleCurve(phrase, phrase.pitches, 0, 9.984, totalFrames, headFrames, tailFrames, x => MusicMath.ToneToFreq(x * 0.01));
-                                SaveFile(editorf0Path, editorF0);
-                                // F0の編集とメルスペクトグラムの生成はセット
-                                ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{editorf0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-wav -k {toneShift} -m -t";
-                            }
-                            if (existNeutrinoClient) {
-                                ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
-                            } else {
-                                ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
-                            }
-                        }
-                        if (cancellation.IsCancellationRequested) {
-                            return new RenderResult();
-                        }
-                        //音声ファイル生成
                         if (!File.Exists(wavPath) && File.Exists(f0Path) && File.Exists(melspecPath)) {
                             if (phrase.phones[0].direct) {
-                                ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-melspec -k {toneShift} -m -t";
+                                ArgParam = $"\"{f0Path}\" \"{melspecPath}\" \"{modelDir}{nsf}.bin\" \"{wavPath}\" -l \"{monoTimingPath}\" -n 1 -p {numThreads} -s{(int)sampleRate / 1000} -m -t";
                             } else {
-                                // TODO:メルスペクトグラムの編集
-                                ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{editorf0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-melspec -k {toneShift} -m -t";
+                                double[] f0 = LoadFile(f0Path);
+                                double[] melspec = LoadFile(melspecPath);
+                                int totalFrames = f0.Length;
+                                int headFrames = (int)Math.Round(headMs / framePeriod);
+                                int tailFrames = (int)Math.Round(tailMs / framePeriod);
+                                double[] editorF0 = SampleCurve(phrase, phrase.pitches, 0, framePeriod, totalFrames, headFrames, tailFrames, x => MusicMath.ToneToFreq(x * 0.01));
+                                SaveFile(editorf0Path, editorF0);
+                                ArgParam = $"\"{editorf0Path}\" \"{melspecPath}\" \"{modelDir}{nsf}.bin\" \"{wavPath}\" -l \"{monoTimingPath}\" -n 1 -p {numThreads} -s{(int)sampleRate / 1000} -m -t";
                             }
-                            if (existNeutrinoClient) {
-                                ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
+                            if (File.Exists(VocoderClientExe)) {
+                                ProcessRunner.Run(VocoderClientExe, ArgParam, Log.Logger);
                             } else {
-                                ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
+                                ProcessRunner.Run(NsfExe, ArgParam, Log.Logger);
                             }
                             if (!File.Exists(wavPath)) {
                                 Log.Error($"NEUTRINO produced no wav at {wavPath}. args: {ArgParam}");
@@ -378,29 +262,142 @@ namespace OpenUtau.Core.Neutrino {
                             }
                         }
                     } else {
-                        Log.Error($"Unsupported NEUTRINO version: {this.singer.singerVersion}");
-                        result.samples = new float[0];
-                        return result;
-                    }
-                    progress.Complete(phrase.phones.Length, progressInfo);
-                    try {
-                        if (File.Exists(wavPath)) {
-                            using (var waveStream = new WaveFileReader(wavPath)) {
-
-                                result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
-                            }
-                            if (result.samples != null) {
-                                Renderers.ApplyDynamics(phrase, result);
+                        if (!File.Exists(f0Path) || !File.Exists(mgcPath) || !File.Exists(bapPath)) {
+                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{modelDir}\" -w \"{mgcPath}\" \"{bapPath}\" -s -n 1 -o {numThreads} -k {toneShift} -m -t";
+                            if (existNeutrinoClient) {
+                                ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
+                            } else {
+                                ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
                             }
                         }
-                    } catch (Exception e) {
-                        Log.Error(e.Message);
-                        result.samples = new float[0];
+                        if (cancellation.IsCancellationRequested) {
+                            return new RenderResult();
+                        }
+                        if (!File.Exists(wavPath) && File.Exists(f0Path) && File.Exists(mgcPath) && File.Exists(bapPath)) {
+                            if (phrase.phones[0].direct) {
+                                float gender = 1f + (phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(Format.Ustx.GEN)).Item2 / 100f) ?? 1f;
+                                float breathiness = phrase.phones[0].flags.FirstOrDefault(f => f.Item3.Equals(Format.Ustx.BRE)).Item2 ?? 0f;
+                                ArgParam = $"\"{f0Path}\" \"{mgcPath}\" \"{bapPath}\" \"{wavPath}\" -n 1 -m {gender} -b {breathiness} -t";
+                                // vocoder_server only speaks NSF. Handing it the WORLD
+                                // arguments kills the server, so always run WORLD directly.
+                                ProcessRunner.Run(WorldExe, ArgParam, Log.Logger);
+                                if (!File.Exists(wavPath)) {
+                                Log.Error($"NEUTRINO produced no wav at {wavPath}. args: {ArgParam}");
+                                result.samples = new float[0];
+                                return result;
+                            }
+                            } else {
+                                double[] f0 = LoadFile(f0Path);
+                                double[] mgc = LoadFile(mgcPath);
+                                double[] bap = LoadFile(bapPath);
+                                int totalFrames = f0.Length;
+                                int headFrames = (int)Math.Round(headMs / framePeriod);
+                                int tailFrames = (int)Math.Round(tailMs / framePeriod);
+
+                                var editorF0 = SampleCurve(phrase, phrase.pitches, 0, framePeriod, totalFrames, headFrames, tailFrames, x => MusicMath.ToneToFreq(x * 0.01));
+                                var gender = SampleCurve(phrase, phrase.gender, 0.5, framePeriod, totalFrames, headFrames, tailFrames, x => 0.5 + 0.005 * x);
+                                var tension = SampleCurve(phrase, phrase.tension, 0.5, framePeriod, totalFrames, headFrames, tailFrames, x => 0.5 + 0.005 * x);
+                                var breathiness = SampleCurve(phrase, phrase.breathiness, 0.5, framePeriod, totalFrames, headFrames, tailFrames, x => 0.5 + 0.005 * x);
+                                var voicing = SampleCurve(phrase, phrase.voicing, 1.0, framePeriod, totalFrames, headFrames, tailFrames, x => 0.01 * x);
+
+                                for (int i = 0; i < f0.Length; i++) {
+                                    if (f0[i] < 50) {
+                                        editorF0[i] = 0;
+                                    }
+                                }
+
+                                var samples = Worldline.WorldSynthesis(
+                                    editorF0,
+                                    mgc, true, 60,
+                                    bap, true, 2048,
+                                    framePeriod, sampleRate,
+                                    gender, tension, breathiness, voicing);
+                                result.samples = samples.Select(d => (float)d).ToArray();
+                                Wave.CorrectSampleScale(result.samples);
+                                var signal = new DiscreteSignal(sampleRate, result.samples);
+                                signal = Operation.Resample(signal, 44100);
+                                result.samples = signal.Samples;
+                                Wave.WriteMono16Wav(wavPath, result.samples);
+                            }
+                        }
                     }
+                } else if (Version == NeutrinoVersion.V3) {
+                    // F0ファイル生成
+                    if (!File.Exists(f0Path)) {
+                        ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-melspec --skip-wav -k {toneShift} -m -t";
+                        if (existNeutrinoClient) {
+                            ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
+                        } else {
+                            ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
+                        }
+                    }
+                    if (cancellation.IsCancellationRequested) {
+                        return new RenderResult();
+                    }
+                    //メルスペクトグラムファイル生成
+                    if (File.Exists(f0Path) && !File.Exists(melspecPath)) {
+                        if (phrase.phones[0].direct) {
+                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-wav -k {toneShift} -m -t";
+                        } else {
+                            double[] f0 = LoadFile(f0Path);
+                            int totalFrames = f0.Length;
+                            int headFrames = (int)Math.Ceiling(headMs / 1000.0 * 99.84);
+                            int tailFrames = (int)Math.Floor(tailMs / 1000.0 * 99.84);
+                            var editorF0 = SampleCurve(phrase, phrase.pitches, 0, 9.984, totalFrames, headFrames, tailFrames, x => MusicMath.ToneToFreq(x * 0.01));
+                            SaveFile(editorf0Path, editorF0);
+                            // F0の編集とメルスペクトグラムの生成はセット
+                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{editorf0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-wav -k {toneShift} -m -t";
+                        }
+                        if (existNeutrinoClient) {
+                            ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
+                        } else {
+                            ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
+                        }
+                    }
+                    if (cancellation.IsCancellationRequested) {
+                        return new RenderResult();
+                    }
+                    //音声ファイル生成
+                    if (!File.Exists(wavPath) && File.Exists(f0Path) && File.Exists(melspecPath)) {
+                        if (phrase.phones[0].direct) {
+                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{f0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-melspec -k {toneShift} -m -t";
+                        } else {
+                            // TODO:メルスペクトグラムの編集
+                            ArgParam = $"\"{fullScorePath}\" \"{monoTimingPath}\" \"{editorf0Path}\" \"{melspecPath}\" \"{wavPath}\" \"{modelDir}\" --skip-timing --skip-f0 --skip-melspec -k {toneShift} -m -t";
+                        }
+                        if (existNeutrinoClient) {
+                            ProcessRunner.Run(NeutrinoClientExe, ArgParam, Log.Logger);
+                        } else {
+                            ProcessRunner.Run(NeutrinoExe, ArgParam, Log.Logger);
+                        }
+                        if (!File.Exists(wavPath)) {
+                            Log.Error($"NEUTRINO produced no wav at {wavPath}. args: {ArgParam}");
+                            result.samples = new float[0];
+                            return result;
+                        }
+                    }
+                } else {
+                    Log.Error($"Unsupported NEUTRINO version: {this.singer.singerVersion}");
+                    result.samples = new float[0];
                     return result;
                 }
-            });
-            return task;
+                progress.Complete(phrase.phones.Length, progressInfo);
+                try {
+                    if (File.Exists(wavPath)) {
+                        using (var waveStream = new WaveFileReader(wavPath)) {
+
+                            result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                        }
+                        if (result.samples != null) {
+                            Renderers.ApplyDynamics(phrase, result);
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.Error(e.Message);
+                    result.samples = new float[0];
+                }
+                return result;
+            }
         }
 
         double[] SampleCurve(RenderPhrase phrase, float[] curve, double defaultValue, double frameMs, int length, int headFrames, int tailFrames, Func<double, double> convert) {
@@ -424,36 +421,17 @@ namespace OpenUtau.Core.Neutrino {
         }
 
 
-        public override UExpressionDescriptor[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings) {
-            var result = new List<UExpressionDescriptor> {
-                ////engine
-                new UExpressionDescriptor {
-                    name = "NEUTRINO engine type (~2.x)",
-                    abbr = NTYP,
-                    type = UExpressionType.Options,
-                    options = Enum.GetNames<NeutrinoRenderType>(),
-                    isFlag = false
-                },
-                ////engine mode
-                new UExpressionDescriptor {
-                    name = "NEUTRINO engine mode (~2.x)",
-                    abbr = NMOD,
-                    type = UExpressionType.Options,
-                    options = Enum.GetNames<NeutrinoRenderMode>(),
-                    isFlag = false
-                },
-                //expressiveness
-                new UExpressionDescriptor {
-                    name = "pitch smoothened (curve)",
-                    abbr = SMOC,
-                    type = UExpressionType.Curve,
-                    min = 0,
-                    max = 10,
-                    defaultValue = 0,
-                    isFlag = false
-                },
+        static Doc.ExpressionDescriptorDoc CreateOptions(string name, string abbr, string[] options) =>
+            new Doc.ExpressionDescriptorDoc(
+                name, abbr, UExpressionType.Options, 0, options.Length - 1, 0, 0,
+                false, string.Empty, System.Collections.Immutable.ImmutableArray.Create(options), false);
+
+        public override Doc.ExpressionDescriptorDoc[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings) {
+            return new[] {
+                CreateOptions("NEUTRINO engine type (~2.x)", NTYP, Enum.GetNames<NeutrinoRenderType>()),
+                CreateOptions("NEUTRINO engine mode (~2.x)", NMOD, Enum.GetNames<NeutrinoRenderMode>()),
+                Doc.ExpressionDescriptorDoc.CreateCurve("pitch smoothened (curve)", SMOC, 0, 10, 0),
             };
-            return result.ToArray();
         }
 
         public override string ToString() => Renderers.NEUTRINO;

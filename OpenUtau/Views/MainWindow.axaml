@@ -1,11 +1,13 @@
-﻿<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:OpenUtau.App.ViewModels"
         xmlns:c="clr-namespace:OpenUtau.App.Controls"
         mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="650"
+        x:DataType="vm:MainWindowViewModel"
         x:Class="OpenUtau.App.Views.MainWindow"
+        x:CompileBindings="True"
         Icon="/Assets/open-utau.ico"
         Title="{Binding Title}" MinWidth="300" MinHeight="200" Width="{Binding Width}" Height="{Binding Height}"
         Focusable="True" KeyDown="OnKeyDown" PointerPressed="OnPointerPressed" Closing="WindowClosing"
@@ -24,7 +26,7 @@
     </Style>
   </Window.Styles>
   <Grid>
-<Grid Name="MainGrid" Margin="{Binding $parent[Window].WindowDecorationMargin}">
+    <Grid Name="MainGrid" Margin="{Binding $parent[Window].WindowDecorationMargin}">
       <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left"
                   Height="24" ZIndex="1">
         <Menu Height="24" Opened="OnMainMenuOpened" Closed="OnMainMenuClosed" PointerExited="OnMainMenuPointerLeave">
@@ -371,7 +373,7 @@
               <ContextMenu Name="TimelineContextMenu" ItemsSource="{Binding TimelineContextMenuItems}"
                            Opening="TimelineContextMenuOpening">
                 <ContextMenu.Styles>
-                  <Style Selector="MenuItem">
+                  <Style Selector="MenuItem" x:DataType="vm:MenuItemViewModel">
                     <Setter Property="Header" Value="{Binding Header}"/>
                     <Setter Property="Command" Value="{Binding Command}"/>
                     <Setter Property="CommandParameter" Value="{Binding CommandParameter}"/>
@@ -385,7 +387,7 @@
                               DataContext="{Binding TracksViewModel}"
                               TrackHeight="{Binding TrackHeight}"
                               TrackOffset="{Binding TrackOffset}"
-                              Items="{Binding Tracks}"
+                              Items="{Binding TrackIds}"
                               PointerWheelChanged="MainPagePointerWheelChanged"
                               Cursor="Arrow"/>
           <c:TrackBackground Grid.Row="2" Grid.Column="1" Margin="0" IsHitTestVisible="False"
@@ -409,10 +411,10 @@
                         TrackHeight="{Binding TrackHeight}"
                         TickOffset="{Binding TickOffset}"
                         TrackOffset="{Binding TrackOffset}"
-                        PianoRollOpenPart="{Binding PianoRollOpenPart}"
+                        PianoRollOpenPartId="{Binding PianoRollOpenPartId}"
                         PianoRollViewTickOffset="{Binding PianoRollViewTickOffset}"
                         PianoRollViewViewportTicks="{Binding PianoRollViewViewportTicks}"
-                        Items="{Binding Parts}"
+                        Items="{Binding PartIds}"
                         PointerPressed="PartsCanvasPointerPressed"
                         PointerMoved="PartsCanvasPointerMoved"
                         PointerExited="PartsCanvasPointerExited"
@@ -425,14 +427,14 @@
                       Canvas.Left="{Binding PlayPosHighlightX, Mode=OneWay}"
                       Canvas.Top="0"
                       Fill="{DynamicResource NeutralAccentBrushSemi2}"
-                      IsVisible="{Binding $parent[Window].DataContext.PlaybackViewModel.ShowPlayPosHighlight}"
+                      IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PlaybackViewModel.ShowPlayPosHighlight}"
                       IsHitTestVisible="False"/>
             <Rectangle Name="PlayPosLine"
                        Canvas.Left="{Binding PlayPosX}"
                        Canvas.Top="0" Width="1"
                        Height="{Binding $parent.Bounds.Height, Mode=OneWay}"
                        ZIndex="99" IsHitTestVisible="False"
-                       IsVisible="{Binding $parent[Window].DataContext.PlaybackViewModel.IsPlaying}"
+                       IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PlaybackViewModel.IsPlaying}"
                        Fill="{DynamicResource AccentBrush2}"/>
             <Rectangle Name="SelectionBox" StrokeThickness="2"
                       Stroke="{DynamicResource SystemControlForegroundBaseHighBrush}"
@@ -441,7 +443,8 @@
             <c:PartsCanvas.ContextMenu>
               <ContextMenu Name="PartsContextMenu"
                           Opening="PartsContextMenuOpening"
-                          Closing="PartsContextMenuClosing">
+                          Closing="PartsContextMenuClosing"
+                          x:DataType="vm:PartsContextMenuArgs">
                 <MenuItem Header="{DynamicResource context.part.delete}"
                           Command="{Binding PartDeleteCommand}"
                           CommandParameter="{Binding Part}"/>
@@ -502,13 +505,11 @@
                         HorizontalAlignment="Center"
                         Text="{Binding ProgressText}"
                         TextTrimming="CharacterEllipsis"/>
-
               <TextBlock Grid.Row="0" Grid.Column="1"
                         VerticalAlignment="Center"
                         HorizontalAlignment="Right"
                         Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
                         Text="{Binding Progress, StringFormat={}{0:0}%}"/>
-
               <Border Grid.Row="1" Grid.ColumnSpan="2"
                       CornerRadius="4"
                       Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"

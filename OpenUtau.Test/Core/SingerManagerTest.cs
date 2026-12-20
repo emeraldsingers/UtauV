@@ -1,4 +1,6 @@
 using System.Threading;
+using OpenUtau.Core.Doc;
+using OpenUtau.Core.Execution;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using Xunit;
@@ -24,13 +26,14 @@ namespace OpenUtau.Core {
             private readonly string id;
         }
 
-        static UProject ProjectWithSingers(params USinger[] singers) {
+        static ProjectDoc ProjectWithSingers(params USinger[] singers) {
             var project = new UProject();
             project.tracks.Clear();
             foreach (var singer in singers) {
+                SingerManager.Inst.Singers[singer.Id] = singer;
                 project.tracks.Add(new UTrack("Track") { Singer = singer });
             }
-            return project;
+            return MutableProjectBridge.FromMutable(project);
         }
 
         [Fact]
@@ -44,7 +47,7 @@ namespace OpenUtau.Core {
             manager.ReleaseSingersNotInUse(project);
             Assert.Equal(0, first.FreeCount);
 
-            project.tracks[0].Singer = second;
+            project = ProjectWithSingers(second);
             manager.MarkSingerUsed(second);
             manager.ReleaseSingersNotInUse(project);
 

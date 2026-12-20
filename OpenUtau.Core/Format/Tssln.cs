@@ -49,8 +49,6 @@ namespace OpenUtau.Core.Format {
                     var (track, part, tempos, timeSignatures) = parseResult.Value;
                     project.tracks.Add(track);
                     project.parts.Add(part);
-                    track.AfterLoad(project);
-                    part.AfterLoad(project, track);
                     allTempos.AddRange(tempos);
                     allTimeSignatures.AddRange(timeSignatures);
                 }
@@ -71,7 +69,6 @@ namespace OpenUtau.Core.Format {
                     .ToList();
             }
 
-            project.ValidateFull();
             Log.Information($"Loaded TSSLN file: {file}, tracks={project.tracks.Count}, parts={project.parts.Count}");
             return project;
         }

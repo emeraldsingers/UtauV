@@ -1,23 +1,21 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
-using OpenUtau.Core.Pipeline;
+using OpenUtau.Core.Doc;
 using OpenUtau.Core.Ustx;
 
 namespace OpenUtau.Core {
-    /// <summary>
-    /// Replaces the part's preserved tick ranges, the region the take lock must not
-    /// re-sample. Deliberately outside the phonemizer and snapshot paths: it only
-    /// affects renders, which is why the live render phrases are updated in place.
-    /// </summary>
-    public class SetPreservedRangesCommand : UCommand {
-        readonly UVoicePart part;
-        readonly List<UTickRange>? before;
+    public class SetPreservedRangesCommand : DocEditCommand {
+        readonly Guid partId;
         readonly List<UTickRange>? after;
 
-        public SetPreservedRangesCommand(UVoicePart part, IEnumerable<UTickRange>? ranges) {
-            this.part = part;
-            before = part.preservedRanges?.Select(r => r.Clone()).ToList();
+        public SetPreservedRangesCommand(UVoicePart part, IEnumerable<UTickRange>? ranges)
+            : this(part.Id, ranges) {
+        }
+
+        public SetPreservedRangesCommand(Guid partId, IEnumerable<UTickRange>? ranges) {
+            this.partId = partId;
             after = Normalize(ranges);
         }
 
@@ -53,22 +51,14 @@ namespace OpenUtau.Core {
             return true;
         }
 
-        public override void Execute() => Apply(after);
-
-        public override void Unexecute() => Apply(before);
-
-        void Apply(List<UTickRange>? ranges) {
-            part.preservedRanges = ranges?.Select(r => r.Clone()).ToList();
-            var absolute = part.preservedRanges == null
-                ? Array.Empty<(int start, int end)>()
-                : part.preservedRanges
-                    .Select(r => (part.position + r.start, part.position + r.end))
-                    .ToArray();
-            lock (part) {
-                foreach (var phrase in part.renderPhrases) {
-                    phrase.preservedRanges = absolute;
-                }
-            }
+        public override ProjectDoc Reduce(ProjectDoc doc) {
+            var ranges = after == null
+                ? default
+                : after.Select(r => new TickRangeDoc(r.start, r.end)).ToImmutableArray();
+            return ProjectDocReducers.UpdateVoicePart(doc, partId, vp =>
+                vp.PreservedRanges.SequenceEqual(ranges.IsDefault ? ImmutableArray<TickRangeDoc>.Empty : ranges)
+                    ? vp
+                    : vp with { PreservedRanges = ranges });
         }
 
         public override string ToString() => "Set preserved ranges";
@@ -76,9 +66,7 @@ namespace OpenUtau.Core {
         public override ValidateOptions ValidateOptions => new ValidateOptions {
             SkipTiming = true,
             SkipPhonemizer = true,
-            Part = part,
+            PartId = partId,
         };
-
-        public override ImpactSet Impact => ImpactSet.None;
     }
 }

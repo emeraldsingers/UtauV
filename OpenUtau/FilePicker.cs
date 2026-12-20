@@ -254,7 +254,7 @@ public static FilePickerFileType ExpressionGraph { get; } = new("Expression Grap
         public async static Task<string?> SaveFileAboutProject
             (Window window, string titleKey, params FilePickerFileType[] types) {
             var path = await SaveFile(window, titleKey, Preferences.Default.RecentOpenProjectDirectory, 
-                Path.GetFileName(Path.ChangeExtension(DocManager.Inst.Project.FilePath, null)), types);
+                Path.GetFileName(Path.ChangeExtension(DocManager.Inst.ProjectDoc.FilePath, null)), types);
             var dir = Path.GetDirectoryName(path);
             if (dir != null) {
                 Preferences.Default.RecentOpenProjectDirectory = dir;

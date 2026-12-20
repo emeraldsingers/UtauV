@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -141,7 +141,7 @@ Singers = merged;
         }
 
         public USinger GetSinger(string name) {
-            Log.Information($"Attach singer to track: {name}");
+            Log.Debug("Attach singer to track: {Name}", name);
             name = name.Replace("%VOICE%", "");
             if (Singers.ContainsKey(name)) {
                 return Singers[name];
@@ -155,19 +155,16 @@ Singers = merged;
         }
 
         private void ScheduleReload() {
-            var newCancellation = new CancellationTokenSource();
-            var oldCancellation = Interlocked.Exchange(ref reloadCancellation, newCancellation);
-            if (oldCancellation != null) {
-                oldCancellation.Cancel();
-                oldCancellation.Dispose();
+            var cts = Execution.WorkLanes.SwapCancellation(ref reloadCancellation);
+            _ = ScheduleReloadAsync(cts.Token);
+        }
+
+        private async Task ScheduleReloadAsync(CancellationToken ct) {
+            try {
+                await Task.Delay(200, ct).ConfigureAwait(false);
+                await Execution.AppSession.Current.Lanes.Io.RunAsync(Refresh, ct).ConfigureAwait(false);
+            } catch (OperationCanceledException) {
             }
-            Task.Run(() => {
-                Thread.Sleep(200);
-                if (newCancellation.IsCancellationRequested) {
-                    return;
-                }
-                Refresh();
-            });
         }
 
         private void Refresh() {
@@ -177,9 +174,7 @@ Singers = merged;
             }
             foreach (var singer in singers) {
                 Log.Information($"Reloading {singer.Id}");
-                new Task(() => {
-                    DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, $"Reloading {singer.Id}"));
-                }).Start(DocManager.Inst.MainScheduler);
+                DocManager.Inst.Post(new ProgressBarNotification(0, $"Reloading {singer.Id}"));
                 int retries = 5;
                 while (retries > 0) {
                     retries--;
@@ -196,26 +191,29 @@ Singers = merged;
                     }
                 }
                 Log.Information($"Reloaded {singer.Id}");
-                new Task(() => {
-                    DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, $"Reloaded {singer.Id}"));
-                    DocManager.Inst.ExecuteCmd(new OtoChangedNotification(external: true));
-                }).Start(DocManager.Inst.MainScheduler);
+                DocManager.Inst.Post(new ProgressBarNotification(0, $"Reloaded {singer.Id}"));
+                DocManager.Inst.Post(new OtoChangedNotification(external: true));
             }
         }
 
         //Check which singers are in use and free memory for those that are not.
         //UI thread only: it mutates the singer map the UI reads.
-        public void ReleaseSingersNotInUse(UProject project) {
-            Util.ThreadGuard.AssertUi();
-            //Check which singers are in use
+        public void ReleaseSingersNotInUse(Doc.ProjectDoc doc) {
+            Execution.ThreadGuard.AssertUi();
             var singersInUse = new HashSet<USinger>(ReferenceEqualityComparer.Instance);
-            foreach (var track in project.tracks) {
-                var singer = track.Singer;
-                if (singer != null && singer.Found) {
-                    singersInUse.Add(singer);
+            for (int i = 0; i < doc.Tracks.Length; i++) {
+                var singerId = doc.Tracks[i].SingerId;
+                if (!string.IsNullOrEmpty(singerId)) {
+                    var singer = GetSinger(singerId);
+                    if (singer != null && singer.Found) {
+                        singersInUse.Add(singer);
+                    }
                 }
             }
-            //Release singers that are no longer in use
+            ReleaseSingersNotInSet(singersInUse);
+        }
+
+        private void ReleaseSingersNotInSet(HashSet<USinger> singersInUse) {
             List<USinger> unused;
             lock (singersUsedLock) {
                 unused = singersUsed
@@ -229,7 +227,7 @@ Singers = merged;
             }
         }
 
-        public void MarkSingerUsed(USinger singer) {
+        public void MarkSingerUsed(USinger? singer) {
             if (singer == null) {
                 return;
             }

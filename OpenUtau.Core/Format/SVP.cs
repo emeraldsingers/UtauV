@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -102,7 +102,9 @@ var json = File.ReadAllText(svpFilePath).TrimEnd('\0');
                             fileDurationMs = reference.audio.duration * 1000.0,
                             trackNo = track.TrackNo
                         };
-                        wavePart.Load(project);
+                        wavePart.fileDurationMs = Wave.GetDurationMs(wavePart.FilePath, wavePart.fileDurationMs);
+                        wavePart.Duration = Math.Max(1, timeAxis.MsPosToTickPos(
+                            timeAxis.TickPosToMsPos(startTick) + wavePart.fileDurationMs) - startTick);
 
                         project.parts.Add(wavePart);
                         trackHasContent = true;
@@ -309,7 +311,6 @@ if (kvp.Value.GetValueKind() == JsonValueKind.Object) {
             }
 
             if (project.tracks.Count == 0) project.tracks.Add(new UTrack(project) { TrackNo = 0, Singer = USinger.CreateMissing("Unknown") });
-            project.ValidateFull();
             return project;
         }
 
@@ -808,7 +809,6 @@ if (kvp.Value.GetValueKind() == JsonValueKind.Object) {
             }
 
             if (project.tracks.Count == 0) project.tracks.Add(new UTrack(project) { TrackNo = 0, Singer = USinger.CreateMissing("Unknown") });
-            project.ValidateFull();
             return project;
         }
 

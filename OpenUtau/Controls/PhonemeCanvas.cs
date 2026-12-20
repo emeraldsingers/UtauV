@@ -3,21 +3,16 @@ using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using OpenUtau.App.ViewModels;
-using OpenUtau.App.Roflofic;
 using OpenUtau.Core;
-using OpenUtau.Core.Ustx;
-using OpenUtau.Core.Util;
-using OpenUtau.Colors;
+using OpenUtau.Core.Doc;
 using ReactiveUI;
 using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.Controls {
     class PhonemeCanvas : Control {
         private static readonly IPen ErrorPen = new Pen(Brushes.Red, 1);
-        private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.FromArgb(48, 220, 70, 70));
 
         public static readonly DirectProperty<PhonemeCanvas, IBrush> BackgroundProperty =
             AvaloniaProperty.RegisterDirect<PhonemeCanvas, IBrush>(
@@ -34,26 +29,16 @@ namespace OpenUtau.App.Controls {
                 nameof(TickOffset),
                 o => o.TickOffset,
                 (o, v) => o.TickOffset = v);
-        public static readonly DirectProperty<PhonemeCanvas, UVoicePart?> PartProperty =
-            AvaloniaProperty.RegisterDirect<PhonemeCanvas, UVoicePart?>(
-                nameof(Part),
-                o => o.Part,
-                (o, v) => o.Part = v);
+        public static readonly DirectProperty<PhonemeCanvas, Guid?> PartIdProperty =
+            AvaloniaProperty.RegisterDirect<PhonemeCanvas, Guid?>(
+                nameof(PartId),
+                o => o.PartId,
+                (o, v) => o.PartId = v);
         public static readonly DirectProperty<PhonemeCanvas, bool> ShowPhonemeProperty =
             AvaloniaProperty.RegisterDirect<PhonemeCanvas, bool>(
                 nameof(ShowPhoneme),
                 o => o.ShowPhoneme,
                 (o, v) => o.ShowPhoneme = v);
-        public static readonly DirectProperty<PhonemeCanvas, bool> PitchEditModeProperty =
-            AvaloniaProperty.RegisterDirect<PhonemeCanvas, bool>(
-                nameof(PitchEditMode),
-                o => o.PitchEditMode,
-                (o, v) => o.PitchEditMode = v);
-        public static readonly DirectProperty<PhonemeCanvas, double> PitchEditDimProperty =
-            AvaloniaProperty.RegisterDirect<PhonemeCanvas, double>(
-                nameof(PitchEditDim),
-                o => o.PitchEditDim,
-                (o, v) => o.PitchEditDim = v);
 
         public IBrush Background {
             get => background;
@@ -67,61 +52,43 @@ namespace OpenUtau.App.Controls {
             get => tickOffset;
             private set => SetAndRaise(TickOffsetProperty, ref tickOffset, value);
         }
-        public UVoicePart? Part {
-            get => part;
-            set => SetAndRaise(PartProperty, ref part, value);
+        public Guid? PartId {
+            get => partId;
+            set => SetAndRaise(PartIdProperty, ref partId, value);
         }
         public bool ShowPhoneme {
             get => showPhoneme;
             private set => SetAndRaise(ShowPhonemeProperty, ref showPhoneme, value);
         }
-        public bool PitchEditMode {
-            get => pitchEditMode;
-            private set => SetAndRaise(PitchEditModeProperty, ref pitchEditMode, value);
-        }
-        public double PitchEditDim {
-            get => pitchEditDim;
-            private set {
-                if (SetAndRaise(PitchEditDimProperty, ref pitchEditDim, value)) {
-                    pitchEditDimBrush = new ImmutableSolidColorBrush(
-                        Color.FromArgb((byte)Math.Clamp(pitchEditDim * 2.55, 0, 255), 0, 0, 0));
-                }
-            }
-        }
 
         private IBrush background = Brushes.White;
         private double tickWidth;
         private double tickOffset;
-        private UVoicePart? part;
+        private Guid? partId;
         private bool showPhoneme = true;
-        private bool pitchEditMode;
-        private double pitchEditDim = 59;
 
-        private IBrush pitchEditDimBrush = new ImmutableSolidColorBrush(Color.FromArgb(150, 0, 0, 0));
-
-        private HashSet<UNote> selectedNotes = new HashSet<UNote>();
+        private HashSet<Guid> selectedNoteIds = new HashSet<Guid>();
         private Geometry pointGeometry;
-        private Geometry pointHighlightGeometry;
-        private UPhoneme? mouseoverPhoneme;
+        private Guid? mouseoverNoteId;
+        private int mouseoverPhonemeIndex = -1;
 
         public PhonemeCanvas() {
             ClipToBounds = true;
-            pointGeometry = new EllipseGeometry(new Rect(-3.5, -3.5, 7, 7));
-            pointHighlightGeometry = new EllipseGeometry(new Rect(-1.75, -1.75, 3.5, 3.5));
-            RofloficEffects.Changed += InvalidateVisual;
+            pointGeometry = new EllipseGeometry(new Rect(-2.5, -2.5, 5, 5));
             MessageBus.Current.Listen<NotesRefreshEvent>()
                 .Subscribe(_ => InvalidateVisual());
             MessageBus.Current.Listen<NotesSelectionEvent>()
                 .Subscribe(e => {
-                    selectedNotes.Clear();
-                    selectedNotes.UnionWith(e.selectedNotes);
-                    selectedNotes.UnionWith(e.tempSelectedNotes);
+                    selectedNoteIds.Clear();
+                    selectedNoteIds.UnionWith(e.selectedNoteIds);
+                    selectedNoteIds.UnionWith(e.tempSelectedNoteIds);
                     InvalidateVisual();
                 });
             MessageBus.Current.Listen<PhonemeMouseoverEvent>()
                 .Subscribe(e => {
-                    if (mouseoverPhoneme != e.mouseoverPhoneme) {
-                        mouseoverPhoneme = e.mouseoverPhoneme;
+                    if (mouseoverNoteId != e.NoteId || mouseoverPhonemeIndex != e.PhonemeIndex) {
+                        mouseoverNoteId = e.NoteId;
+                        mouseoverPhonemeIndex = e.PhonemeIndex;
                         InvalidateVisual();
                     }
                 });
@@ -134,11 +101,15 @@ namespace OpenUtau.App.Controls {
 
         public override void Render(DrawingContext context) {
             base.Render(context);
-            if (Part == null || !ShowPhoneme) {
+            if (!PartId.HasValue || !ShowPhoneme) {
                 return;
             }
             var viewModel = ((PianoRollViewModel?)DataContext)?.NotesViewModel;
             if (viewModel == null) {
+                return;
+            }
+            var doc = Core.Execution.AppSession.Current.DocStore.Doc;
+            if (!doc.TryGetPart(PartId.Value, out var pd) || pd is not VoicePartDoc partDoc) {
                 return;
             }
             context.DrawRectangle(Background, null, Bounds.WithX(0).WithY(0));
@@ -146,172 +117,127 @@ namespace OpenUtau.App.Controls {
             double rightTick = TickOffset + Bounds.Width / TickWidth + 480;
             // The phonemes of the other parts on the track, see-through as their notes are.
             using (context.PushOpacity(NotesCanvas.OtherPartOpacity)) {
-                foreach (var other in viewModel.OtherPartsOnTrack) {
+                for (int i = 0; i < doc.Parts.Length; i++) {
+                    if (doc.Parts[i] is not VoicePartDoc other || other.Id == partDoc.Id || other.TrackNo != partDoc.TrackNo) {
+                        continue;
+                    }
                     // Ticks of the other part, relative to the open part as the view's ticks are.
-                    int offset = other.position - Part.position;
+                    int offset = other.Position - partDoc.Position;
                     if (other.Duration + offset <= leftTick || rightTick <= offset) {
                         continue;
                     }
                     using var moved = context.PushTransform(Matrix.CreateTranslation(offset * TickWidth, 0));
-                    RenderPhonemes(context, viewModel, other, leftTick - offset, rightTick - offset);
+                    RenderPhonemes(context, viewModel, doc, other, leftTick - offset, rightTick - offset);
                 }
             }
-            RenderPhonemes(context, viewModel, Part, leftTick, rightTick);
+            RenderPhonemes(context, viewModel, doc, partDoc, leftTick, rightTick);
         }
 
         /// <summary>Draws a part's phonemes between two ticks of that part, in that part's ticks.</summary>
-        private void RenderPhonemes(DrawingContext context, NotesViewModel viewModel, UVoicePart part, double leftTick, double rightTick) {
-            string langCode = PhonemeUIRender.getLangCode(part);
+        private void RenderPhonemes(DrawingContext context, NotesViewModel viewModel, ProjectDoc doc, VoicePartDoc partDoc, double leftTick, double rightTick) {
+            string langCode = PhonemeUIRender.getLangCode(partDoc.TrackNo);
+            // Renderers that do not use envelopes ignore the envelope handles (Preutter/Attack/Release/Overlap),
+            // so they draw each phoneme as a simple rectangle (bar) rather than drawing the shape of the envelope.
+            bool supportsEnvelope = PhonemeUIRender.SupportsPhonemeEnvelope(partDoc.TrackNo);
             bool raiseText = false;
             double lastTextEndX = double.NegativeInfinity;
-            string singerName = viewModel.Project.tracks[part.trackNo].Singer?.Name ?? string.Empty;
-            var customTheme = Preferences.Default.UseCustomSingerTheme
-                ? CustomSingerTheme.GetThemeForSinger(singerName)
-                : null;
-            var trackColor = Preferences.Default.UseTrackColorInPianoRoll
-                ? ThemeManager.GetTrackColor(viewModel.Project.tracks[part.trackNo].TrackColor)
-                : null;
-            var trackPen = trackColor == null ? null : new Pen(trackColor.AccentColor, 1);
-            var trackSelectedPen = trackColor == null ? null : new Pen(trackColor.AccentColorDark, 1);
 
             const double y = 35.5;
             const double height = 24;
-            bool diffSinger = PhonemeUIRender.UseDiffSingerBarStyle(part);
-            if (part == Part) {
-                context.DrawLine(ThemeManager.NeutralAccentPenSemi, new Point(0, y + height), new Point(Bounds.Width, y + height));
+            var session = Core.Execution.AppSession.Current;
+            var timeAxis = doc.TimeAxis;
+            var partLayout = session.WorkGraph.GetOrBuildNoteLayout(doc, partDoc.Id);
+            if (!session.WorkGraph.TryGetLivePhonemes(partDoc.Id, out var liveSnap)) {
+                return;
             }
-            foreach (var phoneme in part.phonemes) {
-                double leftBound = viewModel.Project.timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.preutter) - part.position;
+            var phonemes = liveSnap.Phonemes;
+            Guid? hoverNoteId = mouseoverNoteId;
+            int hoverPhonemeIndex = mouseoverPhonemeIndex;
+
+            for (int i = 0; i < phonemes.Length; i++) {
+                var phoneme = phonemes[i];
+                double leftBound = timeAxis.MsPosToTickPos(phoneme.PositionMs - phoneme.Preutter) - partDoc.Position;
                 double rightBound = phoneme.End;
-                if (leftBound > rightTick || rightBound < leftTick || phoneme.Parent.OverlapError) {
+                bool overlapError = partLayout != null && partLayout.TryGetEntry(phoneme.NoteId, out var noteLayout)
+                    ? noteLayout.OverlapError
+                    : phoneme.ParentOverlapError;
+                if (leftBound > rightTick || rightBound < leftTick || overlapError) {
                     continue;
                 }
-                var timeAxis = viewModel.Project.timeAxis;
-                double x = Math.Round(viewModel.TickToneToPoint(phoneme.position, 0).X) + 0.5;
+                double x = Math.Round(viewModel.TickToneToPoint(phoneme.Position, 0).X) + 0.5;
                 double posMs = phoneme.PositionMs;
                 if (!phoneme.Error) {
-                    if (diffSinger) {
+                    if (!supportsEnvelope) {
                         double xRight = Math.Round(viewModel.TickToneToPoint(phoneme.End, 0).X) + 0.5;
-                        var penBar = selectedNotes.Contains(phoneme.Parent) ? ThemeManager.AccentPen2 : ThemeManager.AccentPen1;
-                        var brushBar = selectedNotes.Contains(phoneme.Parent) ? ThemeManager.AccentBrush2Semi : ThemeManager.AccentBrush1Semi;
-                        if (customTheme != null) {
-                            penBar = selectedNotes.Contains(phoneme.Parent) && customTheme.HasPhonemeColor2
-                                ? customTheme.GetPen(customTheme.PhonemeColor2)
-                                : customTheme.HasPhonemeColor ? customTheme.GetPen(customTheme.PhonemeColor) : penBar;
-                        }
-                        if (customTheme?.HasTrackAccentColorLight == true &&
-                            Color.TryParse(customTheme.TrackAccentColorLight, out var color)) {
-                            brushBar = selectedNotes.Contains(phoneme.Parent) && customTheme.HasAccentColorSemi
-                                ? customTheme.GetBrush(customTheme.AccentColorSemi)
-                                : new SolidColorBrush(color) { Opacity = 0.5 };
-                        }
-                        if (trackColor != null) {
-                            penBar = selectedNotes.Contains(phoneme.Parent) ? trackSelectedPen! : trackPen!;
-                            brushBar = trackColor.AccentColorLightSemi;
-                        }
+                        var penBar = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentPen2 : ThemeManager.AccentPen1;
+                        var brushBar = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentBrush2Semi : ThemeManager.AccentBrush1Semi;
                         context.DrawRectangle(brushBar, penBar, new Rect(x, y, xRight - x, height + 1));
-                        goto DrawPosition;
-                    }
-                    double x0 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[0].X) - part.position, 0).X;
-                    double y0 = (1 - phoneme.envelope.data[0].Y / 100) * height;
-                    double x1 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[1].X) - part.position, 0).X;
-                    double y1 = (1 - phoneme.envelope.data[1].Y / 100) * height;
-                    double x2 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[2].X) - part.position, 0).X;
-                    double y2 = (1 - phoneme.envelope.data[2].Y / 100) * height;
-                    double x3 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[3].X) - part.position, 0).X;
-                    double y3 = (1 - phoneme.envelope.data[3].Y / 100) * height;
-                    double x4 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.envelope.data[4].X) - part.position, 0).X;
-                    double y4 = (1 - phoneme.envelope.data[4].Y / 100) * height;
+                    } else if (phoneme.Envelope.Length >= 5) {
+                        double x0 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[0].X) - partDoc.Position, 0).X;
+                        double y0 = (1 - phoneme.Envelope[0].Y / 100) * height;
+                        double x1 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[1].X) - partDoc.Position, 0).X;
+                        double y1 = (1 - phoneme.Envelope[1].Y / 100) * height;
+                        double x2 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[2].X) - partDoc.Position, 0).X;
+                        double y2 = (1 - phoneme.Envelope[2].Y / 100) * height;
+                        double x3 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[3].X) - partDoc.Position, 0).X;
+                        double y3 = (1 - phoneme.Envelope[3].Y / 100) * height;
+                        double x4 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[4].X) - partDoc.Position, 0).X;
+                        double y4 = (1 - phoneme.Envelope[4].Y / 100) * height;
 
-                    var pen = selectedNotes.Contains(phoneme.Parent) ? ThemeManager.AccentPen2 : ThemeManager.AccentPen1;
-                    var brush = selectedNotes.Contains(phoneme.Parent) ? ThemeManager.AccentBrush2Semi : ThemeManager.AccentBrush1Semi;
-                    if (customTheme != null) {
-                        pen = selectedNotes.Contains(phoneme.Parent) && customTheme.HasPhonemeColor2
-                            ? customTheme.GetPen(customTheme.PhonemeColor2)
-                            : customTheme.HasPhonemeColor ? customTheme.GetPen(customTheme.PhonemeColor) : pen;
-                        if (customTheme.HasTrackAccentColorLight && Color.TryParse(customTheme.TrackAccentColorLight, out var color)) {
-                            brush = selectedNotes.Contains(phoneme.Parent) && customTheme.HasAccentColorSemi
-                                ? customTheme.GetBrush(customTheme.AccentColorSemi)
-                                : new SolidColorBrush(color) { Opacity = 0.5 };
+                        var pen = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentPen2 : ThemeManager.AccentPen1;
+                        var brush = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentBrush2Semi : ThemeManager.AccentBrush1Semi;
+
+                        var point0 = new Point(x0, y + y0);
+                        var point1 = new Point(x1, y + y1);
+                        var point2 = new Point(x2, y + y2);
+                        var point3 = new Point(x3, y + y3);
+                        var point4 = new Point(x4, y + y4);
+                        var polyline = new PolylineGeometry(new Point[] { point0, point1, point2, point3, point4 }, true);
+                        context.DrawGeometry(brush, pen, polyline);
+
+                        brush = phoneme.HasPreutterDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                        using (var state = context.PushTransform(Matrix.CreateTranslation(x0, y + y0 - 1))) {
+                            context.DrawGeometry(brush, pen, pointGeometry);
+                        }
+                        brush = phoneme.HasAttackTimeDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                        using (var state = context.PushTransform(Matrix.CreateTranslation(point1))) {
+                            context.DrawGeometry(brush, pen, pointGeometry);
+                        }
+                        brush = phoneme.HasReleaseTimeDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                        using (var state = context.PushTransform(Matrix.CreateTranslation(point3))) {
+                            context.DrawGeometry(brush, pen, pointGeometry);
+                        }
+                        if (i + 1 < phonemes.Length && phonemes[i + 1].Adjacent) {
+                            brush = phonemes[i + 1].HasOverlapDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                            using (var state = context.PushTransform(Matrix.CreateTranslation(x4, y + y4 - 1))) {
+                                context.DrawGeometry(brush, pen, pointGeometry);
+                            }
                         }
                     }
-                    if (trackColor != null) {
-                        pen = selectedNotes.Contains(phoneme.Parent) ? trackSelectedPen! : trackPen!;
-                        brush = trackColor.AccentColorLightSemi;
-                    }
-                    if (RofloficEffects.RainbowEnabled) {
-                        pen = RofloficEffects.Pen(phoneme.position * 0.002, 1.5);
-                        brush = RofloficEffects.Brush(phoneme.position * 0.002, 110);
-                    }
-
-                    var point0 = new Point(x0, y + y0);
-                    var point1 = new Point(x1, y + y1);
-                    var point2 = new Point(x2, y + y2);
-                    var point3 = new Point(x3, y + y3);
-                    var point4 = new Point(x4, y + y4);
-                    var polyline = new PolylineGeometry(new Point[] { point0, point1, point2, point3, point4 }, true);
-                    context.DrawGeometry(brush, pen, polyline);
-
-                    DrawEnvelopePoint(context, new Point(x0, y + y0 - 1), phoneme.preutterDelta.HasValue, pen);
-                    DrawEnvelopePoint(context, point1, phoneme.attackTimeDelta.HasValue, pen);
-                    DrawEnvelopePoint(context, point3, phoneme.releaseTimeDelta.HasValue, pen);
-                    if (phoneme.Next != null && phoneme.Next.adjacent) {
-                        DrawEnvelopePoint(context, new Point(x4, y + y4 - 1), phoneme.Next.overlapDelta.HasValue, pen);
-                    }
                 }
 
-            DrawPosition:
-                var penPos = customTheme?.HasAccentPen2Color == true
-                    ? customTheme.GetPen(customTheme.AccentPen2Color,
-                        phoneme.rawPosition != phoneme.position ? 3 : 1)
-                    : phoneme.rawPosition != phoneme.position
-                        ? ThemeManager.AccentPen2Thickness3
-                        : ThemeManager.AccentPen2;
-                if (trackColor != null) {
-                    penPos = new Pen(trackColor.AccentColorDark, phoneme.rawPosition != phoneme.position ? 3 : 1);
-                }
-                if (RofloficEffects.RainbowEnabled) {
-                    penPos = RofloficEffects.Pen(phoneme.position * 0.002, 2);
+                var penPos = ThemeManager.AccentPen2;
+                if (phoneme.RawPosition != phoneme.Position) {
+                    penPos = ThemeManager.AccentPen2Thickness3;
                 }
                 context.DrawLine(penPos, new Point(x, y), new Point(x, y + height));
 
                 // FIXME: Changing code below may break `HitTestAlias`.
                 if (viewModel.TickWidth > ViewConstants.PianoRollTickWidthShowDetails) {
-                    string phonemeText = !string.IsNullOrEmpty(phoneme.phonemeMapped) ? phoneme.phonemeMapped : phoneme.phoneme;
+                    string phonemeText = !string.IsNullOrEmpty(phoneme.PhonemeMapped) ? phoneme.PhonemeMapped : phoneme.Phoneme;
                     if (!string.IsNullOrEmpty(phonemeText)) {
-                        (double textX, double textY, Size size, TextLayout textLayout) 
+                        (double textX, double textY, Size size, TextLayout textLayout)
                         = PhonemeUIRender.AliasPosition(viewModel, phoneme, langCode, ref lastTextEndX, ref raiseText);
+                        bool isHovered = hoverNoteId == phoneme.NoteId && hoverPhonemeIndex == phoneme.PhonemeIndex;
                         using (var state = context.PushTransform(Matrix.CreateTranslation(textX + 2, textY))) {
-                            bool isSelected = selectedNotes.Contains(phoneme.Parent);
-                            bool isHovered = mouseoverPhoneme == phoneme;
-                            var pen = RofloficEffects.RainbowEnabled && !phoneme.Error
-                                ? RofloficEffects.Pen(phoneme.position * 0.002, 1.5)
+                            var pen = isHovered ? ThemeManager.AccentPen1Thickness2
                                 : phoneme.Error ? ErrorPen
-                                : isHovered ? ThemeManager.AccentPen1Thickness2
-                                : isSelected ? ThemeManager.AccentPen2
                                 : ThemeManager.NeutralAccentPenSemi;
-                            var brush = RofloficEffects.RainbowEnabled && !phoneme.Error
-                                ? RofloficEffects.Brush(phoneme.position * 0.002, 100)
-                                : phoneme.Error ? ErrorBrush
-                                : isHovered ? ThemeManager.AccentBrush1Semi
-                                : isSelected ? ThemeManager.AccentBrush2Semi
-                                : ThemeManager.BackgroundBrush;
-                            context.DrawRectangle(brush, pen, new Rect(new Point(-2, 1.5), size), 4, 4);
+                            context.DrawRectangle(ThemeManager.BackgroundBrush, pen, new Rect(new Point(-2, 1.5), size), 4, 4);
                             textLayout.Draw(context, new Point());
                         }
                     }
                 }
-            }
-            if (part == Part && PitchEditMode) {
-                context.FillRectangle(pitchEditDimBrush, Bounds.WithX(0).WithY(0));
-            }
-        }
-
-        private void DrawEnvelopePoint(DrawingContext context, Point point, bool isActive, IPen pen) {
-            using var state = context.PushTransform(Matrix.CreateTranslation(point));
-            context.DrawGeometry(ThemeManager.AccentBrush3Semi, pen, pointGeometry);
-            if (isActive) {
-                context.DrawGeometry(ThemeManager.AccentBrush3, null, pointHighlightGeometry);
             }
         }
     }

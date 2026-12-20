@@ -12,6 +12,11 @@ namespace OpenUtau.Core {
             return axis.MsPosToTickPos(axis.TickPosToMsPos(absTick) + BlendMs);
         }
 
+        public static int LeadTick(Doc.ProjectDoc doc, int absTick) {
+            var axis = doc.TimeAxis;
+            return axis.MsPosToTickPos(axis.TickPosToMsPos(absTick) + BlendMs);
+        }
+
         static readonly HashSet<string> Closed = new HashSet<string> { "N", "M", "B", "P", "m", "b", "p", "mm", "bb", "pp" };
         static readonly HashSet<string> Narrow = new HashSet<string> { "s", "sh", "ch", "ss", "y", "yy" };
         static readonly HashSet<string> Round = new HashSet<string> { "w", "ww" };
@@ -51,11 +56,11 @@ namespace OpenUtau.Core {
             return null;
         }
 
-        public static string? VisemeAt(IReadOnlyList<UPhoneme> phonemes, int relTick) {
-            UPhoneme? cur = null;
+        public static string? VisemeAt(IReadOnlyList<WorkGraph.PhonemeDoc> phonemes, int relTick) {
+            WorkGraph.PhonemeDoc? cur = null;
             for (int i = 0; i < phonemes.Count; i++) {
                 var ph = phonemes[i];
-                if (relTick >= ph.position && relTick < ph.End) {
+                if (relTick >= ph.Position && relTick < ph.End) {
                     cur = ph;
                     break;
                 }
@@ -63,14 +68,14 @@ namespace OpenUtau.Core {
             if (cur == null) {
                 return null;
             }
-            var v = VisemeOf(cur.phoneme);
+            var v = VisemeOf(cur.Phoneme);
             if (v != null) {
                 return v;
             }
             for (int i = 0; i < phonemes.Count; i++) {
                 var p = phonemes[i];
-                if (p.Parent == cur.Parent) {
-                    var vowel = PlainVowelOf(p.phoneme);
+                if (p.NoteId == cur.NoteId) {
+                    var vowel = PlainVowelOf(p.Phoneme);
                     if (vowel != null) {
                         return vowel;
                     }

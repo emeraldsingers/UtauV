@@ -73,8 +73,6 @@ namespace OpenUtau.Core.Format {
                 part.trackNo = track.TrackNo;
                 project.tracks.Add(track);
                 project.parts.Add(part);
-                track.AfterLoad(project);
-                part.AfterLoad(project, track);
                 allTempos.AddRange(tempos);
                 allTimeSignatures.AddRange(timeSignatures);
             }
@@ -94,7 +92,6 @@ namespace OpenUtau.Core.Format {
                     .ToList();
             }
 
-            project.ValidateFull();
             Log.Information($"Loaded CCS file: {file}, tracks={project.tracks.Count}, parts={project.parts.Count}");
             return project;
         }

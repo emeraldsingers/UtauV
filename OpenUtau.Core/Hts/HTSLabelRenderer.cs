@@ -20,7 +20,7 @@ namespace OpenUtau.Core.Hts {
 
         public abstract USingerType SingerType { get; }
 
-        public abstract bool SupportsExpression(UExpressionDescriptor descriptor);
+        public abstract bool SupportsExpression(Doc.ExpressionDescriptorDoc descriptor);
 
         protected TimeAxis timeAxis;
 
@@ -496,9 +496,9 @@ namespace OpenUtau.Core.Hts {
             };
         }
 
-        public abstract Task<RenderResult> Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null);
+        public abstract RenderResult Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null);
 
-        public abstract UExpressionDescriptor[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings);
+        public abstract Doc.ExpressionDescriptorDoc[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings);
 
         public abstract override string ToString();
 

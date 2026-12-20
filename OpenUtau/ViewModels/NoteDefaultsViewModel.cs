@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Reactive.Linq;
 using static ReactiveUI.Primitives.SubscribeExtensions;
 using OpenUtau.Core;
@@ -10,7 +10,7 @@ using ReactiveUI.SourceGenerators;
 using ReactiveUI.Primitives;
 
 namespace OpenUtau.App.ViewModels {
-    partial class NoteDefaultsViewModel : ViewModelBase {
+    public partial class NoteDefaultsViewModel : ViewModelBase {
 
         [Reactive] public partial string? DefaultLyric { get; set; }
         [Reactive] public partial string? SplittedLyric { get; set; }
@@ -31,12 +31,12 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial int CurrentVibratoVariationSeed { get; set; }
         [Reactive] public partial float AutoVibratoNoteLength { get; set; }
         [Reactive] public partial bool AutoVibratoToggle { get; set; }
-        public List<NotePresets.PortamentoPreset>? PortamentoPresets { get; }
+        public ObservableCollection<NotePresets.PortamentoPreset> PortamentoPresets { get; }
         public NotePresets.PortamentoPreset? ApplyPortamentoPreset {
             get => appliedPortamentoPreset;
             set => this.RaiseAndSetIfChanged(ref appliedPortamentoPreset, value);
         }
-        public List<NotePresets.VibratoPreset>? VibratoPresets { get; }
+        public ObservableCollection<NotePresets.VibratoPreset> VibratoPresets { get; }
         public NotePresets.VibratoPreset? ApplyVibratoPreset {
             get => appliedVibratoPreset;
             set => this.RaiseAndSetIfChanged(ref appliedVibratoPreset, value);
@@ -66,8 +66,8 @@ namespace OpenUtau.App.ViewModels {
             CurrentVibratoVariationSeed = NotePresets.Default.DefaultVibrato.VibratoVariationSeed;
             AutoVibratoNoteLength = NotePresets.Default.AutoVibratoNoteDuration;
             AutoVibratoToggle = NotePresets.Default.AutoVibratoToggle;
-            PortamentoPresets = NotePresets.Default.PortamentoPresets;
-            VibratoPresets = NotePresets.Default.VibratoPresets;
+            PortamentoPresets = new ObservableCollection<NotePresets.PortamentoPreset>(NotePresets.Default.PortamentoPresets);
+            VibratoPresets = new ObservableCollection<NotePresets.VibratoPreset>(NotePresets.Default.VibratoPresets);
 
             this.WhenAnyValue(vm => vm.DefaultLyric)
                     .Subscribe(defaultLyric => {
@@ -222,17 +222,21 @@ namespace OpenUtau.App.ViewModels {
             if (string.IsNullOrEmpty(name)) {
                 return;
             }
-            NotePresets.Default.PortamentoPresets.Add(new NotePresets.PortamentoPreset(name, CurrentPortamentoLength, CurrentPortamentoStart));
+            var preset = new NotePresets.PortamentoPreset(name, CurrentPortamentoLength, CurrentPortamentoStart);
+            NotePresets.Default.PortamentoPresets.Add(preset);
+            PortamentoPresets.Add(preset);
             NotePresets.Save();
             DocManager.Inst.ExecuteCmd(new NotePresetChangedNotification());
         }
 
         public void RemoveAppliedPortamentoPreset() {
-            if (appliedPortamentoPreset == null) {
+            if (appliedPortamentoPreset is not { } preset) {
                 return;
             }
-            NotePresets.Default.PortamentoPresets.Remove(appliedPortamentoPreset);
+            NotePresets.Default.PortamentoPresets.Remove(preset);
             NotePresets.Save();
+            ApplyPortamentoPreset = null;
+            PortamentoPresets.Remove(preset);
             DocManager.Inst.ExecuteCmd(new NotePresetChangedNotification());
         }
 
@@ -240,17 +244,21 @@ namespace OpenUtau.App.ViewModels {
             if (string.IsNullOrEmpty(name)) {
                 return;
             }
-            NotePresets.Default.VibratoPresets.Add(new NotePresets.VibratoPreset(name, CurrentVibratoLength, CurrentVibratoPeriod, CurrentVibratoDepth, CurrentVibratoIn, CurrentVibratoOut, CurrentVibratoShift, CurrentVibratoDrift, CurrentVibratoVolLink, CurrentVibratoVariation, CurrentVibratoPitchVariation, CurrentVibratoVariationFreq, CurrentVibratoVariationSeed));
+            var preset = new NotePresets.VibratoPreset(name, CurrentVibratoLength, CurrentVibratoPeriod, CurrentVibratoDepth, CurrentVibratoIn, CurrentVibratoOut, CurrentVibratoShift, CurrentVibratoDrift, CurrentVibratoVolLink, CurrentVibratoVariation, CurrentVibratoPitchVariation, CurrentVibratoVariationFreq, CurrentVibratoVariationSeed);
+            NotePresets.Default.VibratoPresets.Add(preset);
+            VibratoPresets.Add(preset);
             NotePresets.Save();
             DocManager.Inst.ExecuteCmd(new NotePresetChangedNotification());
         }
 
         public void RemoveAppliedVibratoPreset() {
-            if (appliedVibratoPreset == null) {
+            if (appliedVibratoPreset is not { } preset) {
                 return;
             }
-            NotePresets.Default.VibratoPresets.Remove(appliedVibratoPreset);
+            NotePresets.Default.VibratoPresets.Remove(preset);
             NotePresets.Save();
+            ApplyVibratoPreset = null;
+            VibratoPresets.Remove(preset);
             DocManager.Inst.ExecuteCmd(new NotePresetChangedNotification());
         }
 
@@ -274,6 +282,17 @@ namespace OpenUtau.App.ViewModels {
             CurrentVibratoVariationSeed = NotePresets.Default.DefaultVibrato.VibratoVariationSeed;
             AutoVibratoNoteLength = NotePresets.Default.AutoVibratoNoteDuration;
             AutoVibratoToggle = NotePresets.Default.AutoVibratoToggle;
+            ApplyPortamentoPreset = null;
+            ApplyVibratoPreset = null;
+            PortamentoPresets.Clear();
+            foreach (var preset in NotePresets.Default.PortamentoPresets) {
+                PortamentoPresets.Add(preset);
+            }
+            VibratoPresets.Clear();
+            foreach (var preset in NotePresets.Default.VibratoPresets) {
+                VibratoPresets.Add(preset);
+            }
+            DocManager.Inst.ExecuteCmd(new NotePresetChangedNotification());
         }
     }
 }

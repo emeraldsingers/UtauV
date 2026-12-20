@@ -67,9 +67,9 @@ namespace OpenUtau.Core {
 
                 var renderer = new DiffSingerRenderer();
                 var (project, track, part) = BuildPart(singer, renderer);
-                var phrase = Assert.Single(RenderPhrase.FromPart(project, track, part));
+                var phrase = Assert.Single(TestPhrases.Build(project, track, part, TestPhrases.Raw(part.notes.First(), phoneme: "a")));
 
-                var first = renderer.Render(phrase, new Progress(1), 0, new CancellationTokenSource(), true).Result;
+                var first = renderer.Render(phrase, new Progress(1), 0, new CancellationTokenSource(), true);
                 Assert.NotNull(first.samples);
 
                 int steps = Preferences.Default.DiffSingerSteps;
@@ -87,7 +87,7 @@ namespace OpenUtau.Core {
                 // Re-roll ticks [200, 250), which land around frames 29..34 of a
                 // phrase whose frame 0 is the head padding.
                 DiffSingerTakeReroll.Request(part.trackNo, new[] { (200, 250) });
-                var second = renderer.Render(phrase, new Progress(1), 0, new CancellationTokenSource(), true).Result;
+                var second = renderer.Render(phrase, new Progress(1), 0, new CancellationTokenSource(), true);
                 Assert.NotNull(second.samples);
 
                 var take2 = DiffSingerTakeStore.TryLoad(key);
@@ -108,7 +108,7 @@ namespace OpenUtau.Core {
                 // without running the acoustic model.
                 phrase.preservedRanges = new[] { (48, 432) };
                 DiffSingerTakeReroll.Request(part.trackNo, new[] { (200, 250) });
-                var third = renderer.Render(phrase, new Progress(1), 0, new CancellationTokenSource(), true).Result;
+                var third = renderer.Render(phrase, new Progress(1), 0, new CancellationTokenSource(), true);
                 Assert.NotNull(third.samples);
 
                 var take3 = DiffSingerTakeStore.TryLoad(key);
@@ -200,11 +200,6 @@ namespace OpenUtau.Core {
             note.ExtendedDuration = 480;
             part.notes.Add(note);
 
-            var phoneme = new UPhoneme { position = 0, phoneme = "a", Parent = note };
-            part.phonemes.Add(phoneme);
-            var options = new ValidateOptions();
-            phoneme.Validate(options, project, track, part, note);
-            Assert.False(phoneme.Error, $"Phoneme errored: {phoneme.ErrorException?.Message}");
             return (project, track, part);
         }
     }

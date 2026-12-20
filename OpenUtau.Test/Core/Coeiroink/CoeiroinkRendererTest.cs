@@ -28,7 +28,6 @@ namespace OpenUtau.Core.Coeiroink {
             var track = new UTrack("Lead") { TrackNo = 0 };
             track.Singer = singer;
             track.RendererSettings.renderer = Renderers.COEIROINK;
-            track.RendererSettings.Validate(track);
             project.tracks.Add(track);
             return project;
         }
@@ -39,7 +38,7 @@ namespace OpenUtau.Core.Coeiroink {
             if (string.IsNullOrEmpty(bank) || !Directory.Exists(bank)) {
                 return;
             }
-            ThreadGuard.SetUiThread(Thread.CurrentThread);
+            Execution.ThreadGuard.SetUiThread(Thread.CurrentThread);
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
             var loader = new VoicebankLoader(Path.GetDirectoryName(bank)!);
             var characterFile = loader.FindCharacterFiles().First(f => Path.GetDirectoryName(f) == bank);
@@ -67,16 +66,13 @@ namespace OpenUtau.Core.Coeiroink {
                     previous.Next = note;
                     note.Prev = previous;
                 }
-                var phoneme = new UPhoneme { position = note.position, phoneme = lyrics[i], Parent = note };
-                part.phonemes.Add(phoneme);
-                phoneme.Validate(new ValidateOptions(), project, track, part, note);
-                Assert.False(phoneme.Error, phoneme.ErrorException?.ToString());
             }
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part,
+                part.notes.Select((note, i) => TestPhrases.Raw(note, phoneme: lyrics[i])).ToArray());
             Assert.Single(phrases);
 
             var renderer = new CoeiroinkRenderer();
-            var result = renderer.Render(phrases[0], new Progress(1), 0, new CancellationTokenSource(), false).Result;
+            var result = renderer.Render(phrases[0], new Progress(1), 0, new CancellationTokenSource(), false);
             Assert.NotNull(result.samples);
             Assert.True(result.samples.Length > 44100 * 0.8);
             Assert.True(result.samples.Max(Math.Abs) > 0.05f);

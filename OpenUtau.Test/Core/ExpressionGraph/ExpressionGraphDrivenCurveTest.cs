@@ -43,7 +43,7 @@ namespace OpenUtau.Core.ExpressionGraph {
                 Node(4, GraphNodeTypes.CurveOutput, ("abbr", abbr)),
             }, Link(1, 2, "a"), Link(2, 3, "a"), Link(3, 4));
             var (project, track, part) = Fixture(graph);
-            var phrases = PhraseSource.FromPart(project, track, part, 0).BuildPhrases();
+            var phrases = TestPhrases.Build(project, track, part);
             Assert.NotEmpty(phrases);
             foreach (var phrase in phrases) {
                 Assert.NotNull(phrase.drivenCurves);
@@ -70,7 +70,7 @@ namespace OpenUtau.Core.ExpressionGraph {
                 Link(2, 4, "a"), Link(4, 5),
                 Link(2, 6), Link(2, 7), Link(2, 8));
             var (project, track, part) = Fixture(graph);
-            var phrases = PhraseSource.FromPart(project, track, part, 0).BuildPhrases();
+            var phrases = TestPhrases.Build(project, track, part);
             Assert.NotEmpty(phrases);
             foreach (var phrase in phrases) {
                 Assert.NotNull(phrase.drivenCurves);
@@ -83,7 +83,7 @@ namespace OpenUtau.Core.ExpressionGraph {
         }
 
         static (UProject project, UTrack track, UVoicePart part) Fixture(UExpressionGraph graph) {
-            var (project, track, part) = ExpressionGraphTest.FixtureForTest(graph);
+            var (project, track, part) = ExpressionGraphTest.Fixture(graph);
             // The shared fixture only registers a few curve expressions; add the rest of
             // the built-in ones so a graph can drive them.
             project.RegisterExpression(new UExpressionDescriptor("gender (curve)", "genc", -100, 100, 0) {

@@ -33,11 +33,11 @@ namespace OpenUtau.Core.Coeiroink {
 
         public bool SupportsRenderPitch => false;
 
-        public bool SupportsExpression(UExpressionDescriptor descriptor) {
-            return supportedExp.Contains(descriptor.abbr);
+        public bool SupportsExpression(Doc.ExpressionDescriptorDoc descriptor) {
+            return supportedExp.Contains(descriptor.Abbr);
         }
 
-        public (double HeadMs, double TailMs) PhrasePadding(USinger singer, IEnumerable<UPhoneme> phonemes) {
+        public (double HeadMs, double TailMs) PhrasePadding(USinger singer) {
             return (HeadMs, TailMs);
         }
 
@@ -49,32 +49,30 @@ namespace OpenUtau.Core.Coeiroink {
             };
         }
 
-        public Task<RenderResult> Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null) {
-            return Task.Run(() => {
-                lock (lockObj) {
-                    if (cancellation.IsCancellationRequested) {
+        public RenderResult Render(RenderPhrase phrase, Progress progress, int trackNo, CancellationTokenSource cancellation, bool isPreRender, RenderPhraseEvents? renderEvents = null) {
+            lock (lockObj) {
+                if (cancellation.IsCancellationRequested) {
+                    return new RenderResult();
+                }
+                string progressInfo = $"Track {trackNo + 1}: {this} \"{string.Join(" ", phrase.phones.Select(p => p.phoneme))}\"";
+                progress.Complete(0, progressInfo);
+                var wavPath = Path.Join(PathManager.Inst.CachePath, $"coe-{phrase.hash:x16}-{CacheVersion}.wav");
+                phrase.AddCacheFile(wavPath);
+                var result = Layout(phrase);
+                if (!File.Exists(wavPath)) {
+                    var samples = Synthesize(phrase, cancellation);
+                    if (samples == null || cancellation.IsCancellationRequested) {
                         return new RenderResult();
                     }
-                    string progressInfo = $"Track {trackNo + 1}: {this} \"{string.Join(" ", phrase.phones.Select(p => p.phoneme))}\"";
-                    progress.Complete(0, progressInfo);
-                    var wavPath = Path.Join(PathManager.Inst.CachePath, $"coe-{phrase.hash:x16}-{CacheVersion}.wav");
-                    phrase.AddCacheFile(wavPath);
-                    var result = Layout(phrase);
-                    if (!File.Exists(wavPath)) {
-                        var samples = Synthesize(phrase, cancellation);
-                        if (samples == null || cancellation.IsCancellationRequested) {
-                            return new RenderResult();
-                        }
-                        Wave.WriteMono16Wav(wavPath, samples);
-                    }
-                    progress.Complete(phrase.phones.Length, progressInfo);
-                    using (var waveStream = new WaveFileReader(wavPath)) {
-                        result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
-                    }
-                    Renderers.ApplyDynamics(phrase, result);
-                    return result;
+                    Wave.WriteMono16Wav(wavPath, samples);
                 }
-            });
+                progress.Complete(phrase.phones.Length, progressInfo);
+                using (var waveStream = new WaveFileReader(wavPath)) {
+                    result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                }
+                Renderers.ApplyDynamics(phrase, result);
+                return result;
+            }
         }
 
         float[]? Synthesize(RenderPhrase phrase, CancellationTokenSource cancellation) {
@@ -267,8 +265,8 @@ namespace OpenUtau.Core.Coeiroink {
             return result;
         }
 
-        public UExpressionDescriptor[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings) {
-            return Array.Empty<UExpressionDescriptor>();
+        public Doc.ExpressionDescriptorDoc[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings) {
+            return Array.Empty<Doc.ExpressionDescriptorDoc>();
         }
 
         public RenderPitchResult LoadRenderedPitch(RenderPhrase phrase) {

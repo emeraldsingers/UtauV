@@ -52,20 +52,19 @@ namespace OpenUtau.Test.Core.DiffSinger {
             public USingerType SingerType => USingerType.DiffSinger;
             public bool SupportsRenderPitch => true;
             public bool SupportsRealCurve => true;
-            public bool SupportsExpression(UExpressionDescriptor descriptor) => true;
+            public bool SupportsExpression(OpenUtau.Core.Doc.ExpressionDescriptorDoc descriptor) => true;
             public RenderResult Layout(RenderPhrase phrase) => new RenderResult {
                 leadingMs = phrase.leadingMs,
                 positionMs = phrase.positionMs,
                 estimatedLengthMs = phrase.durationMs + phrase.leadingMs,
             };
-            public Task<RenderResult> Render(RenderPhrase phrase, Progress progress, int trackNo,
+            public RenderResult Render(RenderPhrase phrase, Progress progress, int trackNo,
                     CancellationTokenSource cancellation, bool isPreRender = false,
                     RenderPhraseEvents? renderEvents = null) => throw new NotImplementedException();
             public RenderPitchResult LoadRenderedPitch(RenderPhrase phrase) => null;
-            public bool ShouldMergePhrases(UProject project, UTrack track, UPhoneme prev, UPhoneme next) => false;
-            public (double HeadMs, double TailMs) PhrasePadding(USinger singer, IEnumerable<UPhoneme> phonemes) => (0, 0);
-            public UExpressionDescriptor[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings) =>
-                Array.Empty<UExpressionDescriptor>();
+            public (double HeadMs, double TailMs) PhrasePadding(USinger singer) => (0, 0);
+            public OpenUtau.Core.Doc.ExpressionDescriptorDoc[] GetSuggestedExpressions(USinger singer, URenderSettings renderSettings) =>
+                Array.Empty<OpenUtau.Core.Doc.ExpressionDescriptorDoc>();
         }
 
         // Layout of a multi-speaker DiffSinger voicebank with subbanks in character.yaml and matching
@@ -97,11 +96,12 @@ namespace OpenUtau.Test.Core.DiffSinger {
             var track = project.tracks[0];
             track.Singer = singer;
             track.RendererSettings.Renderer = new TestRenderer();
+            if (singer.Subbanks.Count > 0) {
+                track.VoiceColorNames = singer.Subbanks.Select(b => b.Color).Distinct().OrderBy(c => c).ToArray();
+            }
             if (voiceColor != 0) {
                 project.expressions[OpenUtau.Core.Format.Ustx.CLR].CustomDefaultValue = voiceColor;
             }
-            track.Validate(default, project);
-
             var part = new UVoicePart { trackNo = 0, position = 0 };
             project.parts.Add(part);
 
@@ -113,25 +113,17 @@ namespace OpenUtau.Test.Core.DiffSinger {
             note.ExtendedDuration = 480;
             part.notes.Add(note);
 
-            var phoneme = new UPhoneme { position = 0, phoneme = "A", Parent = note };
-            part.phonemes.Add(phoneme);
-            phoneme.Validate(new ValidateOptions(), project, track, part, note);
-            Assert.False(phoneme.Error);
             return (project, track, part);
         }
 
         static string FirstPhoneSuffix(UProject project, UTrack track, UVoicePart part) {
-            long generation = ++part.phraseGeneration;
-            var source = PhraseSource.FromPart(project, track, part, generation);
-            Assert.NotNull(source);
-            var phrase = source.BuildPhrases()[0];
+            var phrase = TestPhrases.Build(project, track, part)[0];
             return phrase.phones[0].suffix;
         }
 
         [Fact]
         public void SelectedVoiceColorResolvesToItsSubbankSuffix() {
             var (project, track, part) = BuildFixture(new TestSinger(Banks), voiceColor: 6);
-            Assert.Equal("07MASK", track.VoiceColorExp.options[6]);
             Assert.Equal("embeds/07MASK", FirstPhoneSuffix(project, track, part));
             Assert.Equal(6, Manager().getSpeakerIndexBySuffix(FirstPhoneSuffix(project, track, part)));
         }
@@ -151,14 +143,6 @@ namespace OpenUtau.Test.Core.DiffSinger {
             track.Singer = new TestSinger(("A", "embeds/A"), ("B", "embeds/B"));
             Assert.Equal("embeds/A", FirstPhoneSuffix(project, track, part));
             Assert.Equal(0, Manager("embeds/A", "embeds/B").getSpeakerIndexBySuffix(FirstPhoneSuffix(project, track, part)));
-        }
-
-        [Fact]
-        public void MissingVoiceColorExpressionFallsBackToFirstSubbank() {
-            var (project, track, part) = BuildFixture(new TestSinger(Banks), voiceColor: 6);
-            track.VoiceColorExp = null;
-            Assert.Equal("embeds/01CORE", FirstPhoneSuffix(project, track, part));
-            Assert.Equal(0, Manager().getSpeakerIndexBySuffix(FirstPhoneSuffix(project, track, part)));
         }
 
         [Fact]

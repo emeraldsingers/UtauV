@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using OpenUtau.Core.Format;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using Xunit;
@@ -12,10 +15,16 @@ namespace OpenUtau.Core {
             part.preservedRanges = new List<UTickRange> { new UTickRange(120, 480) };
             project.parts.Add(part);
 
-            project.BeforeSave();
-            string yaml = Yaml.DefaultSerializer.Serialize(project);
-            var loaded = Yaml.DefaultDeserializer.Deserialize<UProject>(yaml);
-            loaded.AfterLoad();
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ustx");
+            OpenUtau.Core.Format.Ustx.Save(path, project);
+            File.Delete(path);
+            OpenUtau.Core.Format.Ustx.Save(path, project);
+            UProject loaded;
+            try {
+                loaded = OpenUtau.Core.Format.Ustx.Load(path);
+            } finally {
+                File.Delete(path);
+            }
             var loadedPart = Assert.IsType<UVoicePart>(Assert.Single(loaded.parts));
 
             Assert.NotNull(loadedPart.preservedRanges);
@@ -29,8 +38,14 @@ namespace OpenUtau.Core {
             var project = new UProject();
             project.parts.Add(new UVoicePart { trackNo = 0, position = 0 });
 
-            project.BeforeSave();
-            string yaml = Yaml.DefaultSerializer.Serialize(project);
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ustx");
+            string yaml;
+            try {
+                OpenUtau.Core.Format.Ustx.Save(path, project);
+                yaml = File.ReadAllText(path);
+            } finally {
+                File.Delete(path);
+            }
 
             Assert.DoesNotContain("preserved_ranges", yaml);
         }

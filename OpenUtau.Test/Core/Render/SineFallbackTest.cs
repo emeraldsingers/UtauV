@@ -37,13 +37,8 @@ namespace OpenUtau.Core {
             return note;
         }
 
-        static void Link(UNote first, UNote second) {
-            first.Next = second;
-            second.Prev = first;
-        }
-
         [Fact]
-        public void FromPartBuildsOnePhrasePerConsonantNoteWithoutSinger() {
+        public void BuildsOnePhrasePerConsonantNoteWithoutSinger() {
             var project = CreateProject(out var track, out var part);
             var note1 = MakeNote(0, 480, 60);
             note1.lyric = "ka";
@@ -52,7 +47,7 @@ namespace OpenUtau.Core {
             part.notes.Add(note1);
             part.notes.Add(note2);
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             Assert.Equal(2, phrases.Count);
             Assert.All(phrases, phrase => Assert.Same(SineRenderer.Instance, phrase.renderer));
@@ -64,18 +59,30 @@ namespace OpenUtau.Core {
         }
 
         [Fact]
+        public void SplitsPhrasesAtGaps() {
+            var project = CreateProject(out var track, out var part);
+            var first = MakeNote(0, 480, 60);
+            var second = MakeNote(960, 240, 64);
+            part.notes.Add(first);
+            part.notes.Add(second);
+
+            var phrases = TestPhrases.Build(project, track, part);
+
+            Assert.Equal(2, phrases.Count);
+            Assert.Equal(60 * 100, phrases[0].pitches[0], 0);
+            Assert.Equal(64 * 100, phrases[1].pitches[0], 0);
+        }
+
+        [Fact]
         public void SinePhraseCoversExtendedNoteChain() {
             var project = CreateProject(out var track, out var part);
             var note1 = MakeNote(0, 480, 60);
             var note2 = MakeNote(480, 240, 60);
             note2.lyric = "+~";
-            note2.Extends = note1;
-            note1.Next = note2;
-            note2.Prev = note1;
             part.notes.Add(note1);
             part.notes.Add(note2);
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             var phrase = Assert.Single(phrases);
             Assert.Equal(720, phrase.duration);
@@ -89,15 +96,11 @@ namespace OpenUtau.Core {
             plus.lyric = "+";
             var slur = MakeNote(960, 480, 67);
             slur.lyric = "+*";
-            Link(head, plus);
-            Link(plus, slur);
-            plus.Extends = head;
-            slur.Extends = head;
             part.notes.Add(head);
             part.notes.Add(plus);
             part.notes.Add(slur);
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             Assert.Equal(2, phrases.Count);
             Assert.Equal(480, phrases[0].duration);
@@ -114,11 +117,10 @@ namespace OpenUtau.Core {
             var first = MakeNote(0, 480, 60);
             var slur = MakeNote(960, 480, 64);
             slur.lyric = "+~";
-            Link(first, slur);
             part.notes.Add(first);
             part.notes.Add(slur);
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             Assert.Equal(2, phrases.Count);
         }
@@ -132,7 +134,7 @@ namespace OpenUtau.Core {
             pitd.ys.AddRange(new[] { 100, 200 });
             part.curves.Add(pitd);
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             var phrase = Assert.Single(phrases);
             Assert.Equal(60 * 100 + 100, phrase.pitches[0], 0);
@@ -151,7 +153,7 @@ namespace OpenUtau.Core {
         public void ToneFadesOutGraduallyAtTheTail() {
             var project = CreateProject(out var track, out var part);
             part.notes.Add(MakeNote(0, 960, 60));
-            var phrase = RenderPhrase.FromPart(project, track, part).Single();
+            var phrase = TestPhrases.Build(project, track, part).Single();
             var layout = SineRenderer.Instance.Layout(phrase);
             int total = (int)Math.Ceiling(layout.estimatedLengthMs / 1000.0 * 44100);
 
@@ -171,7 +173,7 @@ namespace OpenUtau.Core {
         public void ShortToneStillReachesFullAmplitudeBeforeReleasing() {
             var project = CreateProject(out var track, out var part);
             part.notes.Add(MakeNote(0, 60, 60));
-            var phrase = RenderPhrase.FromPart(project, track, part).Single();
+            var phrase = TestPhrases.Build(project, track, part).Single();
             var layout = SineRenderer.Instance.Layout(phrase);
             int total = (int)Math.Ceiling(layout.estimatedLengthMs / 1000.0 * 44100);
 
@@ -180,23 +182,15 @@ namespace OpenUtau.Core {
             Assert.True(Peak(samples, 0, total) > 0.1f);
         }
 
+
         [Fact]
-        public void FromPartUsesPhonemesWhenSingerLoaded() {
+        public void UsesPhonemesWhenSingerLoaded() {
             var project = CreateProject(out var track, out var part);
             track.Singer = new MockLoadedSinger();
-            track.RendererSettings.Validate(track);
+            track.RendererSettings.Renderer = Renderers.GetOrCreate(Renderers.WORLDLINE_R);
             part.notes.Add(MakeNote(0, 480, 60));
 
-            Assert.False(SineRenderer.IsFallbackActive(track));
-
-            var phoneme = new UPhoneme {
-                position = 0,
-                phoneme = "a",
-                Parent = part.notes.First(),
-            };
-            part.phonemes.Add(phoneme);
-
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
             Assert.NotEmpty(phrases);
             Assert.All(phrases, phrase => Assert.NotSame(SineRenderer.Instance, phrase.renderer));
         }
@@ -205,21 +199,21 @@ namespace OpenUtau.Core {
         public void PreferenceOffSilencesSineWithoutStoppingTheRender() {
             var project = CreateProject(out var track, out var part);
             part.notes.Add(MakeNote(0, 480, 60));
-            var phrase = RenderPhrase.FromPart(project, track, part).Single();
+            var phrase = TestPhrases.Build(project, track, part).Single();
             var layout = SineRenderer.Instance.Layout(phrase);
 
             var original = Preferences.Default.PlaySineWhenNoSinger;
             var previousProject = DocManager.Inst.TakeProjectForTest(project);
-            DocManager.Inst.CommandSink = cmd => cmd.Execute();
+            DocManager.Inst.CommandSink = cmd => { };
             try {
                 Preferences.Default.PlaySineWhenNoSinger = true;
                 var tone = SineRenderer.Instance.Render(phrase, new Progress(1), 0,
-                    new CancellationTokenSource()).Result;
+                    new CancellationTokenSource());
                 Assert.True(tone.samples.Any(sample => sample != 0f));
 
                 Preferences.Default.PlaySineWhenNoSinger = false;
                 var silent = SineRenderer.Instance.Render(phrase, new Progress(1), 0,
-                    new CancellationTokenSource()).Result;
+                    new CancellationTokenSource());
                 // The phrase still goes through the renderer: same layout, same length,
                 // just no samples, so dynamics and completion still behave as before.
                 Assert.Equal(tone.samples.Length, silent.samples.Length);
@@ -240,14 +234,30 @@ namespace OpenUtau.Core {
 
             var original = Preferences.Default.PlaySineWhenNoSinger;
             try {
-                Preferences.Default.PlaySineWhenNoSinger = true;
-                var withTone = RenderPhrase.FromPart(project, track, part).Single();
                 Preferences.Default.PlaySineWhenNoSinger = false;
-                var withoutTone = RenderPhrase.FromPart(project, track, part).Single();
+                Assert.Null(TestPhrases.Source(project, track, part));
 
-                Assert.NotEqual(withTone.hash, withoutTone.hash);
+                Preferences.Default.PlaySineWhenNoSinger = true;
+                Assert.Same(SineRenderer.Instance, TestPhrases.Source(project, track, part)!.Renderer);
             } finally {
                 Preferences.Default.PlaySineWhenNoSinger = original;
+            }
+        }
+
+        [Fact]
+        public void AssigningSingerReplacesSineRenderer() {
+            var singer = new MockLoadedSinger();
+            SingerManager.Inst.Singers[singer.Id] = singer;
+            try {
+                var project = CreateProject(out var track, out _);
+                Assert.Same(SineRenderer.Instance, Renderers.ResolveRenderer(Doc.MutableProjectBridge.FromMutable(track, 0)));
+
+                track.Singer = singer;
+                var renderer = Renderers.ResolveRenderer(Doc.MutableProjectBridge.FromMutable(track, 0));
+                Assert.NotNull(renderer);
+                Assert.NotSame(SineRenderer.Instance, renderer);
+            } finally {
+                SingerManager.Inst.Singers.Remove(singer.Id);
             }
         }
 
@@ -260,6 +270,10 @@ namespace OpenUtau.Core {
             public override string Name => "mock";
             public override USingerType SingerType => USingerType.Classic;
             public override System.Collections.Generic.IList<USubbank> Subbanks => new USubbank[0];
+            public override bool TryGetOto(string phoneme, out UOto oto) {
+                oto = UOto.OfDummy(phoneme);
+                return true;
+            }
         }
     }
 }

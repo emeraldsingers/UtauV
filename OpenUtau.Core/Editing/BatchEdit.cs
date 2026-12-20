@@ -1,18 +1,168 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading;
+using OpenUtau.Core.Doc;
+using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 
 namespace OpenUtau.Core.Editing {
     public interface BatchEdit {
         string Name { get; }
         bool IsAsync => false;
+        void Run(ProjectDoc doc, Guid partId, IReadOnlyList<Guid> selectedNoteIds, DocManager docManager);
+
+        void RunAsync(
+            ProjectDoc doc, Guid partId, IReadOnlyList<Guid> selectedNoteIds, DocManager docManager,
+            Action<int, int> setProgressCallback, CancellationToken cancellationToken) {
+            Run(doc, partId, selectedNoteIds, docManager);
+        }
+    }
+
+    public interface LegacyBatchEdit : BatchEdit {
         void Run(UProject project, UVoicePart part, List<UNote> selectedNotes, DocManager docManager);
 
         void RunAsync(
             UProject project, UVoicePart part, List<UNote> selectedNotes, DocManager docManager,
             Action<int, int> setProgressCallback, CancellationToken cancellationToken) {
             Run(project, part, selectedNotes, docManager);
+        }
+
+        void BatchEdit.Run(ProjectDoc doc, Guid partId, IReadOnlyList<Guid> selectedNoteIds, DocManager docManager) {
+            var (project, part, notes) = LegacyBatchEditHelpers.Materialize(doc, partId, selectedNoteIds);
+            if (part != null) {
+                Run(project, part, notes, docManager);
+            }
+        }
+
+        void BatchEdit.RunAsync(
+            ProjectDoc doc, Guid partId, IReadOnlyList<Guid> selectedNoteIds, DocManager docManager,
+            Action<int, int> setProgressCallback, CancellationToken cancellationToken) {
+            var (project, part, notes) = LegacyBatchEditHelpers.Materialize(doc, partId, selectedNoteIds);
+            if (part != null) {
+                RunAsync(project, part, notes, docManager, setProgressCallback, cancellationToken);
+            }
+        }
+    }
+
+    internal static class LegacyBatchEditHelpers {
+        public static (UProject Project, UVoicePart? Part, List<UNote> Notes) Materialize(
+                ProjectDoc doc, Guid partId, IReadOnlyList<Guid> selectedNoteIds) {
+            var project = MutableProjectBridge.ToMutable(doc);
+            var part = project.parts.OfType<UVoicePart>().FirstOrDefault(p => p.Id == partId);
+            var notes = new List<UNote>();
+            if (part != null && selectedNoteIds != null && selectedNoteIds.Count > 0) {
+                var ids = new HashSet<Guid>(selectedNoteIds);
+                notes = part.notes.Where(n => ids.Contains(n.Id)).ToList();
+            }
+            return (project, part, notes);
+        }
+    }
+
+    internal static class BatchEditHelpers {
+        public static bool TryGetVoicePart(ProjectDoc doc, Guid partId, out VoicePartDoc part) {
+            if (doc.TryGetPart(partId, out var found) && found is VoicePartDoc vp) {
+                part = vp;
+                return true;
+            }
+            part = null!;
+            return false;
+        }
+
+        public static HashSet<Guid> ResolveTargetNoteIds(VoicePartDoc part, IReadOnlyList<Guid> selectedNoteIds) {
+            if (selectedNoteIds != null && selectedNoteIds.Count > 0) {
+                return new HashSet<Guid>(selectedNoteIds);
+            }
+            var all = new HashSet<Guid>(part.Notes.Length);
+            for (int i = 0; i < part.Notes.Length; i++) {
+                all.Add(part.Notes[i].Id);
+            }
+            return all;
+        }
+
+        public static List<NoteDoc> ResolveTargetNotes(VoicePartDoc part, IReadOnlyList<Guid> selectedNoteIds) {
+            if (selectedNoteIds == null || selectedNoteIds.Count == 0) {
+                return part.Notes.ToList();
+            }
+            var selected = new HashSet<Guid>(selectedNoteIds);
+            var list = new List<NoteDoc>(selected.Count);
+            for (int i = 0; i < part.Notes.Length; i++) {
+                if (selected.Contains(part.Notes[i].Id)) {
+                    list.Add(part.Notes[i]);
+                }
+            }
+            return list;
+        }
+
+        public static ValidateOptions PartValidateOptions(Guid partId, bool skipPhonemizer = false, bool skipPhoneme = false) {
+            return new ValidateOptions {
+                SkipTiming = true,
+                PartId = partId,
+                SkipPhonemizer = skipPhonemizer,
+                SkipPhoneme = skipPhoneme,
+            };
+        }
+
+        public static bool TryGetExpression(
+                ProjectDoc doc,
+                VoicePartDoc part,
+                string abbr,
+                [NotNullWhen(true)] out ExpressionDescriptorDoc? expression) {
+            var track = doc.GetTrackByNo(part.TrackNo);
+            if (track != null && !track.TrackExpressions.IsDefaultOrEmpty) {
+                for (int i = 0; i < track.TrackExpressions.Length; i++) {
+                    if (track.TrackExpressions[i].Abbr == abbr) {
+                        expression = track.TrackExpressions[i];
+                        return true;
+                    }
+                }
+            }
+            return doc.TryGetExpression(abbr, out expression);
+        }
+
+        public static VoicePartDoc EnsureDuration(VoicePartDoc vp, int resolution) {
+            int maxEnd = 0;
+            for (int i = 0; i < vp.Notes.Length; i++) {
+                if (vp.Notes[i].End > maxEnd) {
+                    maxEnd = vp.Notes[i].End;
+                }
+            }
+            int minDur = Math.Max(resolution, maxEnd);
+            return vp.Duration < minDur ? vp with { Duration = minDur } : vp;
+        }
+
+        public static CurveDoc PasteCurveRange(
+                ProjectDoc doc,
+                VoicePartDoc part,
+                string abbr,
+                int x1, int y1,
+                int x2, int y2) {
+            float defaultValue = 0, min = 0, max = 0;
+            if (TryGetExpression(doc, part, abbr, out var exp)) {
+                defaultValue = exp.DefaultValue;
+                min = exp.Min;
+                max = exp.Max;
+            }
+            return CurveDoc.WithSegment(abbr, part.FindCurve(abbr), x1, y1, x2, y2, defaultValue, min, max, clamp: false);
+        }
+
+        public static ImmutableArray<NoteExpressionDoc> SetNoteExpressionIndex0(
+                ImmutableArray<NoteExpressionDoc> existing,
+                string abbr,
+                float? value) {
+            var builder = ImmutableArray.CreateBuilder<NoteExpressionDoc>(existing.Length + 1);
+            for (int i = 0; i < existing.Length; i++) {
+                if (existing[i].Abbr == abbr && existing[i].Index == 0) {
+                    continue;
+                }
+                builder.Add(existing[i]);
+            }
+            if (value.HasValue) {
+                builder.Add(new NoteExpressionDoc(0, abbr, value.Value));
+            }
+            return builder.ToImmutable();
         }
     }
 }

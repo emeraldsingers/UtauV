@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.LogicalTree;
 using NAudio.Wave;
 using NWaves.Audio;
@@ -383,7 +384,7 @@ namespace OpenUtau.App.Views {
                 return;
             }
             try {
-                await Integrations.SetParamClient.OpenAsync(DocManager.Inst.Project, singer, oto);
+                await Integrations.SetParamClient.OpenAsync(DocManager.Inst.ExportMutableProject(), singer, oto);
             } catch (Exception e) {
                 _ = MessageBox.Show(
                     this,

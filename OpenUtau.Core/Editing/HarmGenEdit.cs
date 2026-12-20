@@ -345,7 +345,7 @@ namespace OpenUtau.Core.Editing {
         }
     }
 
-    public class HarmGenEdit : BatchEdit {
+    public class HarmGenEdit : LegacyBatchEdit {
         public string Name => "pianoroll.menu.notes.harmgen";
 
         private readonly HarmGenConfig config;
@@ -1258,7 +1258,7 @@ namespace OpenUtau.Core.Editing {
                 } else {
                     newTrack.Phonemizer = ClonePhonemizer(baseTrack.Phonemizer);
                 }
-                docManager.ExecuteCmd(new AddTrackCommand(project, newTrack));
+                docManager.ExecuteCmd(new AddTrackCommand(Doc.MutableProjectBridge.FromMutable(newTrack, newTrack.TrackNo)));
 
                 var sourceNotes = harmonyNotes[voiceIndex];
                 if (sourceNotes.Count == 0) {
@@ -1279,7 +1279,7 @@ namespace OpenUtau.Core.Editing {
                     curves = new List<UCurve>(),
                 };
                 newPart.Duration = Math.Max(10, newNotes.Max(note => note.position + note.duration));
-                docManager.ExecuteCmd(new AddPartCommand(project, newPart));
+                docManager.ExecuteCmd(new AddPartCommand(Doc.MutableProjectBridge.FromMutable(newPart)));
             }
         }
 
@@ -1317,7 +1317,7 @@ namespace OpenUtau.Core.Editing {
                 } else {
                     newTrack.Phonemizer = ClonePhonemizer(baseTrack.Phonemizer);
                 }
-                docManager.ExecuteCmd(new AddTrackCommand(project, newTrack));
+                docManager.ExecuteCmd(new AddTrackCommand(Doc.MutableProjectBridge.FromMutable(newTrack, newTrack.TrackNo)));
 
                 foreach (var voicePart in voiceParts) {
                     var newNotes = new SortedSet<UNote>();
@@ -1342,7 +1342,7 @@ namespace OpenUtau.Core.Editing {
                         curves = new List<UCurve>(),
                     };
                     newPart.Duration = ComputeVoicePartDuration(voicePart.duration, newNotes);
-                    docManager.ExecuteCmd(new AddPartCommand(project, newPart));
+                    docManager.ExecuteCmd(new AddPartCommand(Doc.MutableProjectBridge.FromMutable(newPart)));
                 }
             }
         }

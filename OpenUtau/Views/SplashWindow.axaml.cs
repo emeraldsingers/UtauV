@@ -83,8 +83,9 @@ namespace OpenUtau.App.Views {
                 SetStatus("Loading tools...");
                 ToolsManager.Inst.Initialize();
                 SetStatus("Initializing project manager...");
-                DocManager.Inst.Initialize(mainThread, mainScheduler);
-                DocManager.Inst.PostOnUIThread = action => Avalonia.Threading.Dispatcher.UIThread.Post(action);
+                DocManager.Inst.Initialize(
+                    mainThread,
+                    action => Avalonia.Threading.Dispatcher.UIThread.Post(action));
                 // After the project manager, so the warnings the singer search raises can be published.
                 SetStatus("Loading singers...");
                 SingerManager.Inst.Initialize();

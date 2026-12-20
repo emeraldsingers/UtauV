@@ -68,8 +68,8 @@ namespace OpenUtau.App.Render {
         }
 
         public static async Task RenderVideoAsync(PianoRoll pianoRoll, string exportPath, int fps, double scale) {
-            var project = DocManager.Inst.Project;
-            if (project == null || IsRenderingVideo) {
+            var project = DocManager.Inst.ProjectDoc;
+            if (IsRenderingVideo) {
                 return;
             }
             string? ffmpeg = ResolveFfmpeg();
@@ -110,7 +110,7 @@ namespace OpenUtau.App.Render {
                     $"-y -f rawvideo -pix_fmt bgra -s {width}x{height} -framerate {fps} -i - -an {codecArgs} -pix_fmt yuv420p -sws_flags fast_bilinear \"{tempVideo}\"",
                     true, errorTail);
 
-                double durationMs = project.timeAxis.TickPosToMsPos(project.EndTick);
+                double durationMs = project.TimeAxis.TickPosToMsPos(project.EndTick);
                 int totalFrames = Math.Max(1, (int)Math.Ceiling(durationMs / 1000.0 * fps));
                 var step = TimeSpan.FromSeconds(1.0 / fps);
 
@@ -142,7 +142,7 @@ namespace OpenUtau.App.Render {
 
                     for (int i = 0; i < totalFrames && !cancellation.IsCancellationRequested; i++) {
                         clock.Restart();
-                        int tick = project.timeAxis.MsPosToTickPos(i * 1000.0 / fps);
+                        int tick = project.TimeAxis.MsPosToTickPos(i * 1000.0 / fps);
                         PlaybackClock.Advance(step);
                         DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(tick, false, false));
                         canvas?.StepPlaybackAnimation();

@@ -101,7 +101,7 @@ namespace OpenUtau.Core {
             part.notes.Add(MakeNote(0, 480, 60, "a"));
             part.notes.Add(MakeNote(480, 240, 64, "i"));
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             var phrase = Assert.Single(phrases);
             Assert.Equal(720, phrase.duration);
@@ -116,7 +116,7 @@ namespace OpenUtau.Core {
             part.notes.Add(MakeNote(0, 480, 60, "a"));
             part.notes.Add(MakeNote(480, 240, 64, "ka"));
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             Assert.Equal(2, phrases.Count);
             Assert.Single(phrases[0].phones);
@@ -130,7 +130,7 @@ namespace OpenUtau.Core {
             part.notes.Add(MakeNote(0, 480, 60, "a"));
             part.notes.Add(MakeNote(960, 240, 64, "i"));
 
-            Assert.Equal(2, RenderPhrase.FromPart(project, track, part).Count);
+            Assert.Equal(2, TestPhrases.Build(project, track, part).Count);
         }
 
         [Fact]
@@ -142,7 +142,7 @@ namespace OpenUtau.Core {
             part.notes.Add(MakeNote(720, 240, 65, "hello"));
             part.notes.Add(MakeNote(960, 240, 67, "hello"));
 
-            var phrases = RenderPhrase.FromPart(project, track, part);
+            var phrases = TestPhrases.Build(project, track, part);
 
             Assert.Equal(5, phrases.Count);
             Assert.All(phrases, phrase => Assert.Single(phrase.phones));
@@ -170,7 +170,7 @@ namespace OpenUtau.Core {
             part.notes.Add(MakeNote(0, 480, 60, "a"));
             part.notes.Add(MakeNote(480, 480, 64, "i"));
 
-            var phrase = Assert.Single(RenderPhrase.FromPart(project, track, part));
+            var phrase = Assert.Single(TestPhrases.Build(project, track, part));
             var samples = SynthesizePhrase(phrase);
 
             Assert.True(samples.Length >= 44000);
@@ -192,7 +192,7 @@ namespace OpenUtau.Core {
             var project = CreateProject(out var track, out var part);
             part.notes.Add(MakeNote(0, 960, 60, "zzz"));
 
-            var phrase = Assert.Single(RenderPhrase.FromPart(project, track, part));
+            var phrase = Assert.Single(TestPhrases.Build(project, track, part));
             Assert.Equal("sine", phrase.phones[0].phoneme);
             var samples = SynthesizePhrase(phrase);
 
@@ -205,7 +205,7 @@ namespace OpenUtau.Core {
             var project = CreateProject(out var track, out var part);
             part.notes.Add(MakeNote(0, 960, 69, "ka"));
 
-            var phrase = Assert.Single(RenderPhrase.FromPart(project, track, part));
+            var phrase = Assert.Single(TestPhrases.Build(project, track, part));
             Assert.Equal("a", phrase.phones[0].phoneme);
             var samples = SynthesizePhrase(phrase);
 

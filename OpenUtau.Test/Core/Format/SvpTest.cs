@@ -26,8 +26,7 @@ namespace OpenUtau.Core.Format {
             // and one with no duration renders as zero length.
             var part = LoadWavePart("instrumental.svp");
 
-            Assert.NotNull(part.Peaks);
-            Assert.DoesNotContain("[Missing]", part.DisplayName);
+            Assert.True(File.Exists(part.FilePath));
             Assert.True(part.fileDurationMs > 0);
             Assert.True(part.Duration > 0);
         }
@@ -38,8 +37,7 @@ namespace OpenUtau.Core.Format {
             // its place and its length instead of being dropped on import.
             var part = LoadWavePart("missing-audio.svp");
 
-            Assert.NotNull(part.Peaks);
-            Assert.Contains("[Missing]", part.DisplayName);
+            Assert.False(File.Exists(part.FilePath));
             Assert.Equal(50, part.fileDurationMs, 3);
             Assert.True(part.Duration > 0);
         }
@@ -71,7 +69,6 @@ namespace OpenUtau.Core.Format {
             }
             part.curves.Add(pitchCurve);
             project.parts.Add(part);
-            project.ValidateFull();
             Assert.Single(project.tracks);
 
             // 120 BPM, 480 ticks per beat: one beat is 0.5 s.
@@ -132,7 +129,6 @@ namespace OpenUtau.Core.Format {
             note.lyric = "a [ka]";
             part.notes.Add(note);
             project.parts.Add(part);
-            project.ValidateFull();
 
             string path = Path.Combine(basePath, "_debug_sv1.svp");
             try {

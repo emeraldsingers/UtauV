@@ -14,7 +14,7 @@ using OpenUtau.Core.Util;
 using Serilog;
 
 namespace OpenUtau.Core.Editing {
-    public class AutoPitchEdit : BatchEdit {
+    public class AutoPitchEdit : LegacyBatchEdit {
         public string Name => "Auto Pitch";
         public bool IsAsync => true;
 
@@ -210,11 +210,11 @@ namespace OpenUtau.Core.Editing {
                 return;
             }
 
-            DocManager.Inst.PostOnUIThread(() => {
+            Execution.AppSession.Current.Lanes.Ui.TryPost(() => {
                 docManager.StartUndoGroup(null, true);
                 docManager.ExecuteCmd(new MergedSetCurveCommand(
                     project, part, Format.Ustx.PITD,
-                    oldXs, oldYs, xsFinal.ToArray(), ysFinal.ToArray()));
+                    xsFinal.ToArray(), ysFinal.ToArray()));
                 docManager.EndUndoGroup();
             });
             setProgressCallback(3, 3);
@@ -1660,7 +1660,7 @@ namespace OpenUtau.Core.Editing {
         }
     }
 
-    public class AutoPitchUnload : BatchEdit {
+    public class AutoPitchUnload : LegacyBatchEdit {
         public string Name => "AutoPitch: unload model";
 
         public void Run(UProject project, UVoicePart part, List<UNote> selectedNotes, DocManager docManager) {

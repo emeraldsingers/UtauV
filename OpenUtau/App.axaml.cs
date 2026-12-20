@@ -186,7 +186,6 @@ namespace OpenUtau.App {
                     Current.RequestedThemeVariant = ThemeVariant.Dark;
                     break;
                 default:
-                    ApplyTheme(custom);
                     CustomTheme.ApplyTheme(Core.Util.Preferences.Default.ThemeName);
                     if (CustomTheme.Default.IsDarkMode == true) {
                         Current.RequestedThemeVariant = ThemeVariant.Dark;

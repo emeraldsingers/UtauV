@@ -8,6 +8,7 @@ using OpenUtau.Core;
 using OpenUtau.Core.Editing;
 using OpenUtau.Core.Format;
 using OpenUtau.Core.Render;
+using OpenUtau.Core.Doc;
 using OpenUtau.Core.Ustx;
 using Xunit;
 
@@ -154,12 +155,16 @@ namespace OpenUtau.Test {
     [Collection(RenderSingletonCollection.Name)]
     public class HarmGenEndToEndTest : IDisposable {
         readonly UProject previousProject;
+        readonly UProject targetProject;
         readonly List<UCommand> executed = new List<UCommand>();
 
         public HarmGenEndToEndTest() {
-            previousProject = DocManager.Inst.TakeProjectForTest(BuildProject());
+            targetProject = BuildProject();
+            previousProject = DocManager.Inst.TakeProjectForTest(targetProject);
             DocManager.Inst.CommandSink = cmd => {
-                cmd.Execute();
+                if (cmd is DocEditCommand docCmd) {
+                    OpenUtau.Test.Core.TestCommandRunner.Apply(targetProject, docCmd);
+                }
                 executed.Add(cmd);
             };
         }
@@ -171,7 +176,7 @@ namespace OpenUtau.Test {
 
         [Fact]
         public void RunAddsOneTrackPerVoiceWithNotesOnTheScale() {
-            var project = DocManager.Inst.Project;
+            var project = targetProject;
             var part = project.parts.OfType<UVoicePart>().Single();
             var config = new HarmGenConfig {
                 TrackIndexes = new List<int> { 0 },
@@ -205,7 +210,7 @@ namespace OpenUtau.Test {
 
         [Fact]
         public void RunHonoursTheSelectionInsteadOfTheWholePart() {
-            var project = DocManager.Inst.Project;
+            var project = targetProject;
             var part = project.parts.OfType<UVoicePart>().Single();
             var notes = part.notes.ToList();
             var config = new HarmGenConfig {
@@ -226,7 +231,7 @@ namespace OpenUtau.Test {
 
         [Fact]
         public void RunIgnoresTrackIndexesOutsideTheProject() {
-            var project = DocManager.Inst.Project;
+            var project = targetProject;
             var part = project.parts.OfType<UVoicePart>().Single();
             var config = new HarmGenConfig {
                 TrackIndexes = new List<int> { 5 },
@@ -241,7 +246,7 @@ namespace OpenUtau.Test {
 
         [Fact]
         public void RunGeneratesEightVoicesWhenAsked() {
-            var project = DocManager.Inst.Project;
+            var project = targetProject;
             var part = project.parts.OfType<UVoicePart>().Single();
             var config = new HarmGenConfig {
                 TrackIndexes = new List<int> { 0 },

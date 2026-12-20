@@ -19,7 +19,7 @@ namespace OpenUtau.Core.Editing {
         public bool Use21Point { get; set; } = false;
     }
 
-    public class AutoPitchEditLegacy : BatchEdit {
+    public class AutoPitchEditLegacy : LegacyBatchEdit {
         public string Name => "AutoPitch (legacy)";
 
         private InferenceSession _session;
