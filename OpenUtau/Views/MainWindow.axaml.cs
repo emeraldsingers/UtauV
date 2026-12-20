@@ -1271,44 +1271,16 @@ viewModel.NewProject();
             if (ProjectExts.Contains(FirstExt) || AudioExts.Contains(FirstExt)) {
                 var projectFiles = supportedFiles.Where(file => ProjectExts.Contains(Path.GetExtension(file).ToLower())).ToArray();
                 if (projectFiles.Length > 0) {
-                    bool openAsProject = true;
+                    bool asNewProject = true;
 
                     if (viewModel.Page == 1) {
-                        bool cancelled = true;
-                        var openAs = new MessageBox() {
-                            Title = ThemeManager.GetString("dialogs.projectimport.caption"),
-                            Text = {
-                                Text = $"{ThemeManager.GetString("dialogs.projectimport.message")}\n{string.Join("\n", projectFiles)}"
-                            }
-                        };
-
-                        var btnAsProject = new Button() {
-                            Content = ThemeManager.GetString("dialogs.projectimport.asproject")
-                        };
-                        btnAsProject.Click += async (s, e) => {
-                            if (await AskIfSaveAndContinue()) {
-                                cancelled = false;
-                                openAsProject = true;
-                                openAs.Close();
-                            }
-                        };
-                        openAs.Buttons.Children.Add(btnAsProject);
-
-                        var btnAsTracks = new Button() {
-                            Content = ThemeManager.GetString("dialogs.projectimport.astracks")
-                        };
-                        btnAsTracks.Click += (s, e) => {
-                            cancelled = false;
-                            openAsProject = false;
-                            openAs.Close();
-                        };
-                        openAs.Buttons.Children.Add(btnAsTracks);
-
-                        var tcs = new TaskCompletionSource<bool>();
-                        openAs.Closed += delegate { tcs.TrySetResult(!cancelled); };
-                        openAs.Show();
-
-                        if (!await tcs.Task) {
+                        var openAs = new ImportProjectDialog(projectFiles);
+                        var result = await openAs.ShowDialog<ImportProjectDialog.Result>(this);
+                        if (result == ImportProjectDialog.Result.Cancelled) {
+                            return;
+                        }
+                        asNewProject = result == ImportProjectDialog.Result.AsNewProject;
+                        if (asNewProject && await AskIfSaveAndContinue() == false) {
                             return;
                         }
                     }
@@ -1318,7 +1290,7 @@ viewModel.NewProject();
                         return;
                     }
 
-                    if (openAsProject) {
+                    if (asNewProject) {
                         try {
                             viewModel.OpenProject(projectFiles, svpOptions);
                         } catch (Exception e) {
