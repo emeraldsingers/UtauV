@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -932,16 +932,7 @@ namespace OpenUtau.App.ViewModels {
         }
 
         private void UpdatePhonemePanelButton() {
-            var partDoc = CurrentPartDoc;
-            var trackDoc = partDoc != null ? DocManager.Inst.ProjectDoc.GetTrackByNo(partDoc.TrackNo) : null;
-            if (trackDoc == null) {
-                ShowPhonemePanelButton = false;
-                return;
-            }
-            var renderer = Renderers.GetRendererName(trackDoc);
-            bool isClassic = string.Equals(renderer, Renderers.CLASSIC, StringComparison.OrdinalIgnoreCase)
-                || (renderer?.StartsWith("WORLDLINE", StringComparison.OrdinalIgnoreCase) ?? false);
-            ShowPhonemePanelButton = !isClassic;
+            ShowPhonemePanelButton = false;
         }
 
         public void RerollPreservingLocks() {

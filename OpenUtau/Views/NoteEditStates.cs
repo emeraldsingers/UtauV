@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
@@ -2654,6 +2654,86 @@ namespace OpenUtau.App.Views {
                 vm.NotesViewModel.PointToTick(lastPoint),
                 0, withinPart: true));
             lastPoint = point;
+        }
+    }
+
+    class ProtectRangeEditState : NoteEditState {
+        readonly bool erase;
+        int startTick;
+        int currentTick;
+
+        public override MouseButton MouseButton => erase ? MouseButton.Right : MouseButton.Left;
+        protected override bool ShowValueTip => false;
+
+        public ProtectRangeEditState(Control control, PianoRollViewModel vm, IValueTip valueTip, bool erase)
+                : base(control, vm, valueTip) {
+            this.erase = erase;
+        }
+
+        public override void Begin(IPointer pointer, Point point) {
+            pointer.Capture(control);
+            startPoint = point;
+            startTick = currentTick = Clamp(point);
+            UpdatePreview();
+            DocManager.Inst.StartUndoGroup(null);
+        }
+
+        public override void Update(IPointer pointer, Point point) {
+            currentTick = Clamp(point);
+            UpdatePreview();
+        }
+
+        public override void End(IPointer pointer, Point point) {
+            var part = vm.NotesViewModel.CurrentPartDoc;
+            int start = Math.Min(startTick, currentTick);
+            int end = Math.Max(startTick, currentTick);
+            if (part != null && end > start) {
+                var current = part.PreservedRanges.IsDefaultOrEmpty
+                    ? new List<UTickRange>()
+                    : part.PreservedRanges.Select(r => new UTickRange(r.Start, r.End)).ToList();
+                var ranges = current.Select(r => r.Clone()).ToList();
+                if (erase) {
+                    ranges = Subtract(ranges, start, end);
+                } else {
+                    ranges.Add(new UTickRange(start, end));
+                }
+                var normalized = SetPreservedRangesCommand.Normalize(ranges);
+                if (!SetPreservedRangesCommand.SameRanges(current.Count == 0 ? null : current, normalized)) {
+                    DocManager.Inst.ExecuteCmd(new SetPreservedRangesCommand(part.Id, normalized));
+                }
+            }
+            DocManager.Inst.EndUndoGroup();
+            (control as NotesCanvas)?.SetBrushPreview(-1, -1);
+            pointer.Capture(null);
+        }
+
+        int Clamp(Point point) {
+            var part = vm.NotesViewModel.CurrentPartDoc;
+            int tick = vm.NotesViewModel.PointToTick(point);
+            return part == null ? tick : Math.Clamp(tick, 0, part.Duration);
+        }
+
+        void UpdatePreview() {
+            int start = Math.Min(startTick, currentTick);
+            int end = Math.Max(startTick, currentTick);
+            (control as NotesCanvas)?.SetBrushPreview(start, end);
+        }
+
+        static List<UTickRange> Subtract(List<UTickRange> ranges, int start, int end) {
+            var result = new List<UTickRange>();
+            foreach (var range in ranges) {
+                if (range.end <= start || range.start >= end) {
+                    result.Add(range.Clone());
+                    continue;
+                }
+                if (range.start < start) {
+                    result.Add(new UTickRange(range.start, start));
+                }
+                if (range.end > end) {
+                    result.Add(new UTickRange(end, range.end));
+                }
+            }
+            return result;
         }
     }
 }
