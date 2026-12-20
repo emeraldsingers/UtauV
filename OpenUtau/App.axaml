@@ -42,6 +42,7 @@
       <ResourceInclude x:Key="themes-ice" Source="/Colors/IceTheme.axaml"/>
       <ResourceInclude x:Key="themes-silver" Source="/Colors/SilverTheme.axaml"/>
       <ResourceInclude x:Key="themes-custom" Source="/Colors/CustomTheme.axaml"/>
+      <x:Double x:Key="UiScale">1.0</x:Double>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="/Colors/Brushes.axaml"/>
       </ResourceDictionary.MergedDictionaries>

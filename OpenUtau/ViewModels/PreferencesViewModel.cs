@@ -132,6 +132,7 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
             "Daylight" => "Light",
             _ => themeName,
         };
+        [Reactive] public partial double UiScale { get; set; }
         [Reactive] public partial string UiFontPath { get; set; }
         [Reactive] public partial string BackgroundImagePath { get; set; }
         [Reactive] public partial double BackgroundImageOpacity { get; set; }
@@ -318,6 +319,7 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
             ShowWaveformPhraseBoundaries = Preferences.Default.ShowWaveformPhraseBoundaries;
             SkipRenderingMutedTracks = Preferences.Default.SkipRenderingMutedTracks;
             ThemeName = NormalizeThemeName(Preferences.Default.ThemeName);
+            UiScale = Preferences.Default.UiScale;
             UiFontPath = Preferences.Default.UiFontPath;
             BackgroundImagePath = Preferences.Default.PianoRollBackgroundImage;
             BackgroundImageOpacity = Preferences.Default.PianoRollBackgroundOpacity;
@@ -543,6 +545,13 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
                     Preferences.Default.PianoRollBackgroundOpacity = opacity;
                     Preferences.Save();
                     MessageBus.Current.SendMessage(new PianorollRefreshEvent("Background"));
+                });
+            this.WhenAnyValue(vm => vm.UiScale)
+                .Subscribe(scale => {
+                    scale = Math.Round(scale, 2);
+                    Preferences.Default.UiScale = scale;
+                    Preferences.Save();
+                    App.SetUiScale(scale);
                 });
             this.WhenAnyValue(vm => vm.UiFontPath)
                 .Subscribe(path => {
@@ -975,6 +984,18 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
 
         public void ResetBackgroundImage() {
             BackgroundImagePath = string.Empty;
+        }
+
+        public void DecreaseUiScale() {
+            UiScale = Math.Max(0.75, Math.Round(UiScale - 0.05, 2));
+        }
+
+        public void IncreaseUiScale() {
+            UiScale = Math.Min(2.0, Math.Round(UiScale + 0.05, 2));
+        }
+
+        public void ResetUiScale() {
+            UiScale = 1.0;
         }
 
         public void SetUiFontPath(string path) {
