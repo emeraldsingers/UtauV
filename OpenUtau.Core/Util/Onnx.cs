@@ -268,6 +268,10 @@ namespace OpenUtau.Core {
             return getRunner() == "DirectML";
         }
 
+        public static bool IsCudaRunner() {
+            return getRunner() == "CUDA";
+        }
+
         /// <summary>Whether sessions created now run on the WebGPU plugin execution provider.</summary>
         public static bool IsWebGpuRunner() {
             return getRunner() == "WebGPU";
@@ -331,6 +335,14 @@ namespace OpenUtau.Core {
                     }
                 }
             }
+            if (IsCudaRunner()) {
+                try {
+                    return withProvider();
+                } catch (Exception e) {
+                    Log.Warning(e, "Failed to create a CUDA inference session, falling back to CPU.");
+                    return cpu();
+                }
+            }
             if (IsWebGpuRunner()) {
                 // The WebGPU EP has no thread safety contract yet (concurrent Run across
                 // sessions crashes natively, microsoft/onnxruntime#32561), so only failures
@@ -378,7 +390,8 @@ namespace OpenUtau.Core {
                      );
                     break;
                 case "CUDA":
-                    options.AppendExecutionProvider_CUDA(Preferences.Default.OnnxGpu);
+                    options.AppendExecutionProvider_CUDA(
+                        CudaGpuDetector.ResolveDeviceId(CudaGpuDetector.GetCudaDevices(), Preferences.Default.OnnxGpu));
                     break;
                 case "NNAPI":
                     options.AppendExecutionProvider_Nnapi();
