@@ -132,6 +132,20 @@ namespace OpenUtau.Core.Format {
             }
         }
 
+        /// <summary>
+        /// Load a template file as a new unsaved project, regenerating all entity UUIDs before
+        /// publishing the load notification so snapshot stores never index template IDs.
+        /// </summary>
+        public static void LoadTemplate(string file) {
+            UProject project = ReadProject(new[] { file });
+            if (project != null) {
+                project.RegenerateIds();
+                project.Saved = false;
+                project.FilePath = string.Empty;
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(project));
+            }
+        }
+
 
         /// <summary>
         /// Read multiple projects for importing tracks
@@ -204,6 +218,7 @@ namespace OpenUtau.Core.Format {
                 project.tempos.Clear();
                 project.tempos.AddRange(loaded.tempos);
             }
+            project.EnsureUniqueIds();
             for (int i = initialTracks; i < project.tracks.Count; i++) {
                 project.tracks[i].AfterLoad(project);
             }

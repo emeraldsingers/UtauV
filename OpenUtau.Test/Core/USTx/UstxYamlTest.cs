@@ -33,20 +33,21 @@ namespace OpenUtau.Core.Ustx {
             var actual = Yaml.DefaultSerializer.Serialize(note);
             output.WriteLine(actual);
 
-            string expected = @"position: 120
+            string expected = $@"id: {note.Id}
+position: 120
 duration: 60
 tone: 42
 lyric: あ
 pitch:
   data:
-  - {x: -5, y: 0, shape: io}
-  - {x: 5, y: 0, shape: io}
+  - {{x: -5, y: 0, shape: io}}
+  - {{x: 5, y: 0, shape: io}}
   snap_first: true
-vibrato: {length: 0, period: 175, depth: 25, in: 10, out: 10, shift: 0, drift: 0, vol_link: 0, variation: 0.9, pitch_variation: 0.4, variation_freq: 1, variation_seed: 12}
+vibrato: {{length: 0, period: 175, depth: 25, in: 10, out: 10, shift: 0, drift: 0, vol_link: 0, variation: 0.9, pitch_variation: 0.4, variation_freq: 1, variation_seed: 12}}
 tuning: 0
 diff_singer_retake: 1
 phoneme_expressions:
-- {index: 0, abbr: vel, value: 123}
+- {{index: 0, abbr: vel, value: 123}}
 phoneme_overrides: []
 ";
 
@@ -58,6 +59,7 @@ phoneme_overrides: []
             var yaml = Yaml.DefaultSerializer.Serialize(note);
             var actual = Yaml.DefaultDeserializer.Deserialize<UNote>(yaml);
 
+            Assert.Equal(note.Id, actual.Id);
             Assert.Equal(120, actual.position);
             Assert.Equal(60, actual.duration);
             Assert.Equal(42, actual.tone);
