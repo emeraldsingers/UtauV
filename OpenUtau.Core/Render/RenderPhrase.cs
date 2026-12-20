@@ -17,6 +17,11 @@ namespace OpenUtau.Core.Render {
         public readonly int diffSingerRetake;
         public readonly float adjustedTone;
 
+        /// <summary>Index of the note in the part's note list.</summary>
+        public readonly int noteIndex;
+        /// <summary>Part note index of the note this one extends with "+", or -1.</summary>
+        public readonly int extends;
+
         public readonly int position;
         public readonly int duration;
         public readonly int end;
@@ -31,6 +36,8 @@ namespace OpenUtau.Core.Render {
             tuning = note.Tuning;
             diffSingerRetake = note.DiffSingerRetake;
             adjustedTone = note.AdjustedTone;
+            noteIndex = note.Index;
+            extends = note.Extends;
 
             position = partPosition + note.Position - phrasePosition;
             duration = note.Duration;
