@@ -1378,6 +1378,7 @@ Rename the ignored folder to load it.</system:String>
   <system:String x:Key="themeeditor.accentcolorb">Accent Color 2</system:String>
   <system:String x:Key="themeeditor.accentcolorc">Accent Color 3</system:String>
   <system:String x:Key="themeeditor.backgroundcolor">Background Color</system:String>
+  <system:String x:Key="themeeditor.color.warningcolor">Warning Color</system:String>
   <system:String x:Key="themeeditor.backgroundcolordisabled">Background Color Disabled</system:String>
   <system:String x:Key="themeeditor.backgroundcolorpointerover">Background Color Pointer Over</system:String>
   <system:String x:Key="themeeditor.backgroundcolorpressed">Background Color Pressed</system:String>

@@ -51,6 +51,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial Color BarNumberColor { get; set; }
         [Reactive] public partial Color FinalPitchColor { get; set; }
         [Reactive] public partial Color TrackBackgroundAltColor { get; set; }
+        [Reactive] public partial Color WarningColor { get; set; }
 
         [Reactive] public partial Color WhiteKeyColorLeft { get; set; }
         [Reactive] public partial Color WhiteKeyColorRight { get; set; }
@@ -110,6 +111,7 @@ namespace OpenUtau.App.ViewModels {
             BarNumberColor = Color.Parse(themeYaml.BarNumberColor);
             FinalPitchColor = Color.Parse(themeYaml.FinalPitchColor);
             TrackBackgroundAltColor = Color.Parse(themeYaml.TrackBackgroundAltColor);
+            WarningColor = Color.Parse(themeYaml.WarningColor);
 
             WhiteKeyColorLeft = Color.Parse(themeYaml.WhiteKeyColorLeft);
             WhiteKeyColorRight = Color.Parse(themeYaml.WhiteKeyColorRight);
@@ -222,6 +224,9 @@ namespace OpenUtau.App.ViewModels {
             this.WhenAnyValue(vm => vm.TrackBackgroundAltColor)
                 .Subscribe(v => Application.Current!.Resources["TrackBackgroundAltColor"] = v);
 
+            this.WhenAnyValue(vm => vm.WarningColor)
+                .Subscribe(v => Application.Current!.Resources["WarningColor"] = v);
+
 
             this.WhenAnyValue(vm => vm.WhiteKeyColorLeft)
                 .Subscribe(v => Application.Current!.Resources["WhiteKeyColorLeft"] = v);
@@ -311,6 +316,7 @@ namespace OpenUtau.App.ViewModels {
             BarNumberColor = ParseColor(t.BarNumberColor, BarNumberColor);
             FinalPitchColor = ParseColor(t.FinalPitchColor, FinalPitchColor);
             TrackBackgroundAltColor = ParseColor(t.TrackBackgroundAltColor, TrackBackgroundAltColor);
+            WarningColor = ParseColor(t.WarningColor, WarningColor);
             WhiteKeyColorLeft = ParseColor(t.WhiteKeyColorLeft, WhiteKeyColorLeft);
             WhiteKeyColorRight = ParseColor(t.WhiteKeyColorRight, WhiteKeyColorRight);
             WhiteKeyNameColor = ParseColor(t.WhiteKeyNameColor, WhiteKeyNameColor);
@@ -358,6 +364,7 @@ namespace OpenUtau.App.ViewModels {
                 BarNumberColor = BarNumberColor.ToString(),
                 FinalPitchColor = FinalPitchColor.ToString(),
                 TrackBackgroundAltColor = TrackBackgroundAltColor.ToString(),
+                WarningColor = WarningColor.ToString(),
 
                 WhiteKeyColorLeft = WhiteKeyColorLeft.ToString(),
                 WhiteKeyColorRight = WhiteKeyColorRight.ToString(),
