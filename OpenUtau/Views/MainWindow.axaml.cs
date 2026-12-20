@@ -2323,7 +2323,7 @@ viewModel.NewProject();
             if (colors.Length == 0) return;
             var parts = DocManager.Inst.Project.parts.Where(p => p.trackNo == track.TrackNo && p is UVoicePart).Cast<UVoicePart>().ToArray();
             var modes = parts.SelectMany(p => p.curves)
-                .Where(c => c.descriptor != null && IsImportedVocalModeCurve(c.abbr) && c.ys.Any(y => y != 0))
+                .Where(c => track.IsImportedVocalModeCurve(c) && c.abbr != Ustx.XSYC && c.abbr != Ustx.RPIT && c.abbr != Ustx.PITO && c.ys.Any(y => y != 0))
                 .Select(c => c.descriptor.name)
                 .Where(n => !string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -2356,15 +2356,6 @@ viewModel.NewProject();
             }
         }
 
-        static bool IsImportedVocalModeCurve(string abbr) {
-            if (abbr.StartsWith("cl", StringComparison.OrdinalIgnoreCase)) return false;
-            return abbr != Ustx.DYN && abbr != Ustx.PITD && abbr != Ustx.TENC &&
-                abbr != Ustx.BREC && abbr != Ustx.GENC && abbr != Ustx.VOIC &&
-                abbr != Ustx.SHFC && abbr != Ustx.CLR && abbr != Ustx.XSYC &&
-                abbr != Ustx.GRWC && abbr != Ustx.RPIT && abbr != Ustx.PITO &&
-                abbr != DiffSingerUtils.VELC && abbr != DiffSingerUtils.ENE &&
-                abbr != DiffSingerUtils.PEXP && abbr != "opec";
-        }
         async Task VoiceColorRemappingAsync(UTrack track, string[] oldColors, string[] newColors) {
             var parts = DocManager.Inst.Project.parts
                 .Where(part => part.trackNo == track.TrackNo && part is UVoicePart)
