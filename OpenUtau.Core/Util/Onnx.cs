@@ -369,8 +369,16 @@ namespace OpenUtau.Core {
             return webGpuDevices[index];
         }
 
-        private static SessionOptions getOnnxSessionOptions() {
-            SessionOptions options = new SessionOptions();
+        private static SessionOptions getBaseSessionOptions(bool allowSpinning) {
+            var options = new SessionOptions();
+            if (!allowSpinning) {
+                options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+            }
+            return options;
+        }
+
+        private static SessionOptions getOnnxSessionOptions(bool allowSpinning) {
+            SessionOptions options = getBaseSessionOptions(allowSpinning);
             string runner = getRunner();
             switch (runner) {
                 case "DirectML":
@@ -440,32 +448,36 @@ namespace OpenUtau.Core {
             return new InferenceSession(getCachedModelPath(model), fileOptions);
         }
 
-        public static InferenceSession getInferenceSession(byte[] model, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default) {
+        public static InferenceSession getInferenceSession(byte[] model, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default, bool allowSpinning = false) {
             if (runnerChoice == OnnxRunnerChoice.CPU) {
-                return createSessionFromBytes(model, () => new SessionOptions());
+                return createSessionFromBytes(model, () => getBaseSessionOptions(allowSpinning));
             }
             if (Preferences.Default.OnnxRunner == "CUDA") {
-                return new InferenceSession(getCachedModelPath(model), getOnnxSessionOptions());
+                return new InferenceSession(getCachedModelPath(model), getOnnxSessionOptions(allowSpinning));
             }
             // The usings hold the SessionOptions alive across the native session creation: the
             // binding passes options.Handle as a raw pointer and never looks at options again,
             // so a GC could otherwise finalize the managed options and free the native ones
             // while the native call is still running.
             return createSession(
-                () => createSessionFromBytes(model, () => getOnnxSessionOptions()),
-                () => createSessionFromBytes(model, () => new SessionOptions()));
+                () => createSessionFromBytes(model, () => getOnnxSessionOptions(allowSpinning)),
+                () => createSessionFromBytes(model, () => getBaseSessionOptions(allowSpinning)));
         }
 
-        public static InferenceSession getInferenceSession(string modelPath, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default) {
+        public static InferenceSession getInferenceSession(string modelPath, OnnxRunnerChoice runnerChoice = OnnxRunnerChoice.Default, bool allowSpinning = false) {
             if (runnerChoice == OnnxRunnerChoice.CPU) {
-                return new InferenceSession(modelPath);
+                using var cpuOptions = getBaseSessionOptions(allowSpinning);
+                return new InferenceSession(modelPath, cpuOptions);
             }
             return createSession(
                 () => {
-                    using var options = getOnnxSessionOptions();
+                    using var options = getOnnxSessionOptions(allowSpinning);
                     return new InferenceSession(modelPath, options);
                 },
-                () => new InferenceSession(modelPath));
+                () => {
+                    using var options = getBaseSessionOptions(allowSpinning);
+                    return new InferenceSession(modelPath, options);
+                });
         }
 
         public static void VerifyInputNames(InferenceSession session, IEnumerable<NamedOnnxValue> inputs) {
