@@ -84,7 +84,7 @@ namespace OpenUtau.App {
                 .With(fontOptions);
             
             if (OS.IsLinux() && Core.Util.Preferences.Default.UseWayland) {
-                builder.UseWaylandWithFallback();
+                builder = builder.UseWaylandWithFallback();
             }
             
             if (OS.IsWindows()) {

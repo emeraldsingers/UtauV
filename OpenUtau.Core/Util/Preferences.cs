@@ -128,6 +128,9 @@ namespace OpenUtau.Core.Util {
                         return;
                     }
 
+                    if (Default.UseWayland && !CheckForWayland()) {
+                        Default.UseWayland = false;
+                    }
                     if (!ValidString(new Action(() => CultureInfo.GetCultureInfo(Default.Language)))) Default.Language = string.Empty;
                     if (!ValidString(new Action(() => CultureInfo.GetCultureInfo(Default.SortingOrder)))) Default.SortingOrder = string.Empty;
                     if (Default.Beta) {
@@ -182,6 +185,11 @@ namespace OpenUtau.Core.Util {
             } catch {
                 return false;
             }
+        }
+
+        public static bool CheckForWayland() {
+            return Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") != null
+                || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland";
         }
 
         [Serializable]
@@ -348,8 +356,7 @@ namespace OpenUtau.Core.Util {
             public bool RememberVsqx = true;
             public string WinePath = string.Empty;
             public string FfmpegPath = string.Empty;
-            public bool UseWayland  = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") != null
-                                         || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland"; //Check for Wayland
+            public bool UseWayland = CheckForWayland();
             public string PhoneticAssistant = string.Empty;
             public string RecentOpenSingerDirectory = string.Empty;
             public string RecentOpenProjectDirectory = string.Empty;
