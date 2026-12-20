@@ -291,19 +291,25 @@ namespace OpenUtau.Core {
             }
         }
 
-        public void AutoSave() {
+        /// <returns>Returns translatable key for progress bar, or empty string.</returns>
+        public string AutoSave() {
             if (Project == null) {
-                return;
+                return string.Empty;
             }
             if (getAutosaveMode() == AutosaveMode.Off) {
-                return;
+                return string.Empty;
             }
             if (undoQueue.LastOrDefault() == autosavedPoint) {
                 Log.Information("Autosave skipped.");
-                return;
+                return string.Empty;
             }
             try {
                 string backup = getAutosavePath();
+                if (backup != Project.FilePath && !string.IsNullOrEmpty(Project.FilePath) &&
+                        Path.GetFileNameWithoutExtension(Project.FilePath).EndsWith("-autosave", StringComparison.OrdinalIgnoreCase)) {
+                    Log.Information("Editing autosave file, not autosaving.");
+                    return "errors.failed.autosave.isautosavefile";
+                }
                 Log.Information($"Autosave {backup}.");
                 Format.Ustx.AutoSave(backup, Project);
                 Log.Information($"Autosaved {backup}.");
@@ -314,7 +320,9 @@ namespace OpenUtau.Core {
                 }
             } catch (Exception e) {
                 Log.Error(e, "Autosave failed.");
+                return string.Empty;
             }
+            return string.Empty;
         }
 
         // Every validate path: rebuild derived data, release unused singers,

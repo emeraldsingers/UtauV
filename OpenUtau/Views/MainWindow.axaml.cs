@@ -186,7 +186,10 @@ viewModel.NewProject();
                         return;
                     }
                     lastAutosave = DateTime.UtcNow;
-                    DocManager.Inst.AutoSave();
+                    string autosaveResult = DocManager.Inst.AutoSave();
+                    if (!string.IsNullOrEmpty(autosaveResult)) {
+                        DocManager.Inst.ExecuteCmd(new ProgressBarNotification(0, ThemeManager.GetString(autosaveResult)));
+                    }
                 });
             autosaveTimer.Start();
 
