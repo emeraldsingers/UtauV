@@ -30,7 +30,7 @@ namespace OpenUtau.Core {
             public override string Id => "pitch-timeline-test-singer";
             public override IList<USubbank> Subbanks => new USubbank[0];
             public override bool TryGetOto(string phoneme, out UOto oto) {
-                oto = phoneme == "A" ? otoA : (UOto)null;
+                oto = phoneme is "A" or "SP" ? otoA : (UOto)null;
                 return oto != null;
             }
             public override bool TryGetMappedOto(string phoneme, int tone, string color, out UOto oto) {
@@ -312,6 +312,49 @@ namespace OpenUtau.Core {
             // extends, so it must stay in the timeline.
 
             Assert.Equal(new[] { 0, 1, 2, 3 }, DiffSingerUtils.NotesForPitch(phrase).Select(n => n.noteIndex).ToArray());
+        }
+
+        [Theory]
+        [InlineData("br2", 82, true)]
+        [InlineData("br2", 38, true)]
+        [InlineData("br2", 65, false)]
+        [InlineData("SP", 38, true)]
+        [InlineData("a", 38, false)]
+        public void PitchBeforeTheFirstNoteIsReachableNextToASilentNote(string lyric, int tone, bool expectEdit) {
+            var (project, track, part) = NewPart();
+            var before = AddNote(part, 0, 480, lyric);
+            before.tone = tone;
+            var note = AddNote(part, 480, 480);
+            RenderPhrase Build() => TestPhrases.Build(project, track, part,
+                lyric == "br2" ? TestPhrases.Raw(before, 0, error: illegalWord) : TestPhrases.Raw(before, 0, lyric == "SP" ? "SP" : "A"),
+                TestPhrases.Raw(note, 400)).Last();
+
+            var phrase = Build();
+            int start = phrase.notes.Last().position - 80;
+            var result = new RenderPitchResult {
+                ticks = Enumerable.Range(0, 100).Select(i => (float)(start + i * 5)).ToArray(),
+                tones = Enumerable.Repeat(60f, 100).ToArray(),
+            };
+            var found = Editing.SilentNoteLeadIn.Find(phrase, result, -1200, 1200);
+            if (!expectEdit) {
+                Assert.Empty(found);
+                return;
+            }
+            var edit = Assert.Single(found);
+            Assert.Equal(1, edit.noteIndex);
+
+            var doc = Doc.MutableProjectBridge.FromMutable(project);
+            var edited = Editing.SilentNoteLeadIn.Apply(doc, part.Id, new Dictionary<Guid, float> { [note.Id] = edit.startMs });
+            Assert.True(edited.TryGetVoicePart(part.Id, out var editedPart));
+            var pitch = editedPart!.Notes[1].Pitch;
+            Assert.False(pitch.SnapFirst);
+            note.pitch.snapFirst = false;
+            note.pitch.data = pitch.Data.Select(p => new PitchPoint(p.X, p.Y, p.Shape)).ToList();
+
+            var after = Build();
+            for (int tick = start; tick < start + 400; tick += 5) {
+                Assert.Equal(6000, after.pitchesBeforeDeviation[(tick + after.leading) / 5], 1);
+            }
         }
     }
 }

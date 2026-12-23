@@ -714,9 +714,11 @@ namespace OpenUtau.Core.Editing {
                 .Where(phrase => phrase.notes.Any(n => positions.Contains(phrase.position + n.position)))
                 .ToArray();
             float minPitD = -1200;
+            float maxPitD = 1200;
             ExpressionDescriptorDoc? pitdDescriptorDoc = null;
             if (doc.TryGetExpression(Format.Ustx.PITD, out var descriptor)) {
                 minPitD = descriptor.Min;
+                maxPitD = descriptor.Max;
                 pitdDescriptorDoc = descriptor;
             }
 
@@ -725,6 +727,7 @@ namespace OpenUtau.Core.Editing {
             var points = new List<(int x, int y, int lastX, int lastY)>();
             var cleared = new List<(int from, int to)>();
             var rendered = new List<(int x, float y)>();
+            var flatStarts = new Dictionary<Guid, float>();
             bool prefersOverride = ExpressionGraph.ExpressionGraphProgram.PrefersPitchOverride(doc, track);
             for (int ph_i = phrases.Length - 1; ph_i >= 0; ph_i--) {
                 var phrase = phrases[ph_i];
@@ -748,6 +751,19 @@ namespace OpenUtau.Core.Editing {
                     setProgressCallback(finished, phrases.Length);
                     continue;
                 }
+                var basePitches = phrase.pitchesBeforeDeviation;
+                if (recordUndo) {
+                    var starts = SilentNoteLeadIn.Find(phrase, result, minPitD, maxPitD)
+                        .Where(s => s.noteIndex < part.Notes.Length)
+                        .ToDictionary(s => part.Notes[s.noteIndex].Id, s => s.startMs);
+                    if (starts.Count > 0
+                        && SilentNoteLeadIn.RebuildBasePitch(SilentNoteLeadIn.Apply(doc, partId, starts), partId, phrase) is { } rebuilt) {
+                        basePitches = rebuilt;
+                        foreach (var (noteId, startMs) in starts) {
+                            flatStarts[noteId] = startMs;
+                        }
+                    }
+                }
                 foreach (var (start, end) in DiffSingerRetake.GetRetakeFrameRanges(
                     result.retakeMask, result.tones.Length)) {
                     int? lastX = null;
@@ -768,7 +784,7 @@ namespace OpenUtau.Core.Editing {
                             i = end - 1;
                         }
                         int pitchIndex = Math.Clamp((x - (phrase.position - part.Position - phrase.leading)) / 5, 0, phrase.pitches.Length - 1);
-                        float basePitch = phrase.pitchesBeforeDeviation[pitchIndex];
+                        float basePitch = basePitches[pitchIndex];
                         int y = (int)(result.tones[i] * 100 - basePitch);
                         lastX ??= x;
                         lastY ??= y;
@@ -790,7 +806,7 @@ namespace OpenUtau.Core.Editing {
                 return;
             }
             var validateOptions = BatchEditHelpers.PartValidateOptions(partId, skipPhonemizer: true, skipPhoneme: true);
-            Func<ProjectDoc, ProjectDoc> reducer = current => ProjectDocReducers.UpdateVoicePart(current, partId, vp => {
+            Func<ProjectDoc, ProjectDoc> reducer = current => ProjectDocReducers.UpdateVoicePart(SilentNoteLeadIn.Apply(current, partId, flatStarts), partId, vp => {
                 var updated = vp;
                 if (points.Count > 0 && pitdDescriptorDoc != null) {
                     var nextCurve = CurveDoc.WithSegments(
