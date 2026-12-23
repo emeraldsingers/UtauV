@@ -628,6 +628,7 @@ namespace OpenUtau.Core {
                 } else if (cmd is ValidateProjectNotification) {
                     ValidateAndRefresh();
                 } else if (cmd is SingersRefreshedNotification || cmd is OtoChangedNotification) {
+                    RenderEngine.ClearBlendCache();
                     Execution.AppSession.Current.WorkGraph.ResetPhonemizers();
                     RefreshSingerSnapshots();
                     ValidateAndRefresh();

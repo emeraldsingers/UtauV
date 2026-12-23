@@ -212,6 +212,7 @@ namespace OpenUtau.Core {
             OpenUtau.Core.PlaybackManager.Inst.StopPlayback();
             // Drop the slot registry's cache and session: everything below is re-rendered.
             OpenUtau.Core.PlaybackManager.Inst.MixPlanner.Clear();
+            OpenUtau.Core.Render.RenderEngine.ClearBlendCache();
             OpenUtau.Core.DocManager.Inst.ExecuteCmd(new OpenUtau.Core.WaveformReadyNotification());
         }
 

@@ -720,6 +720,7 @@ namespace OpenUtau.Core.Render {
         }
 
         public void DeleteCacheFiles() {
+            RenderEngine.ClearBlendCache(hash);
             foreach (var filename in cacheFiles) {
                 var files = Directory.EnumerateFiles(PathManager.Inst.CachePath, $"{filename}*");
                 foreach (var file in files) {

@@ -115,6 +115,18 @@ namespace OpenUtau.Core.Render {
         static readonly System.Collections.Concurrent.ConcurrentDictionary<string, float[]> XsyBlendCache =
             new System.Collections.Concurrent.ConcurrentDictionary<string, float[]>();
 
+        internal static void ClearBlendCache() => XsyBlendCache.Clear();
+
+        internal static void ClearBlendCache(ulong phraseHash) {
+            string xsyPrefix = $"{phraseHash:x16}|";
+            string xpbPrefix = $"XPB|{phraseHash:x16}|";
+            foreach (var key in XsyBlendCache.Keys) {
+                if (key.StartsWith(xsyPrefix, StringComparison.Ordinal) || key.StartsWith(xpbPrefix, StringComparison.Ordinal)) {
+                    XsyBlendCache.TryRemove(key, out _);
+                }
+            }
+        }
+
         [ThreadStatic]
         private static int currentCpuBatchConcurrency;
         internal static int CurrentCpuBatchConcurrency => Math.Max(1, currentCpuBatchConcurrency);
