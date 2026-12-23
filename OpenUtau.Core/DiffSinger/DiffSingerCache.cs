@@ -35,27 +35,39 @@ namespace OpenUtau.Core.DiffSinger {
             var cachePath = Path.Join(PathManager.Inst.CachePath, filename);
             if (!File.Exists(cachePath)) return null;
 
+            try {
+                using var stream = new FileStream(cachePath, FileMode.Open, FileAccess.Read);
+                try {
+                    return Read(stream);
+                } catch (Exception e) {
+                    Log.Error(e,
+                        "[TensorCache] Exception encountered when deserializing cache file. Root exception message: {msg}", e.Message);
+                }
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                Log.Warning(e, "[TensorCache] Failed to open {file}.", filename);
+                return null;
+            }
+            try {
+                Delete();
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                Log.Warning(e, "[TensorCache] Failed to delete broken {file}.", filename);
+            }
+            return null;
+        }
+
+        private ICollection<NamedOnnxValue> Read(Stream stream) {
             var result = new List<NamedOnnxValue>();
-            using var stream = new FileStream(cachePath, FileMode.Open, FileAccess.Read);
             using var reader = new BinaryReader(stream);
             // header
             if (reader.ReadString() != FormatHeader) {
                 throw new InvalidDataException($"[TensorCache] Unexpected file header in {filename}.");
             }
-            try {
-                // count
-                var count = reader.ReadInt32();
-                for (var i = 0; i < count; ++i) {
-                    // data
-                    result.Add(DeserializeNamedOnnxValue(reader));
-                }
-            } catch (Exception e) {
-                Log.Error(e,
-                    "[TensorCache] Exception encountered when deserializing cache file. Root exception message: {msg}", e.Message);
-                Delete();
-                return null;
+            // count
+            var count = reader.ReadInt32();
+            for (var i = 0; i < count; ++i) {
+                // data
+                result.Add(DeserializeNamedOnnxValue(reader));
             }
-
             return result;
         }
 
@@ -68,15 +80,28 @@ namespace OpenUtau.Core.DiffSinger {
 
         public void Save(ICollection<NamedOnnxValue> outputs) {
             var cachePath = Path.Join(PathManager.Inst.CachePath, filename);
-            using var stream = new FileStream(cachePath, FileMode.Create, FileAccess.Write);
-            using var writer = new BinaryWriter(stream);
-            // header
-            writer.Write(FormatHeader);
-            // count
-            writer.Write(outputs.Count);
-            foreach (var onnxValue in outputs) {
-                // data
-                SerializeNamedOnnxValue(writer, onnxValue);
+            var tempPath = $"{cachePath}.{Guid.NewGuid():N}.tmp";
+            try {
+                using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write))
+                using (var writer = new BinaryWriter(stream)) {
+                    // header
+                    writer.Write(FormatHeader);
+                    // count
+                    writer.Write(outputs.Count);
+                    foreach (var onnxValue in outputs) {
+                        // data
+                        SerializeNamedOnnxValue(writer, onnxValue);
+                    }
+                }
+                File.Move(tempPath, cachePath, overwrite: true);
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                Log.Warning(e, "[TensorCache] Failed to save {file}.", filename);
+            } finally {
+                try {
+                    File.Delete(tempPath);
+                } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                    Log.Warning(e, "[TensorCache] Failed to delete {file}.", tempPath);
+                }
             }
         }
 
@@ -303,6 +328,9 @@ namespace OpenUtau.Core.DiffSinger {
         private static Tensor<T> DeserializeTensor<T>(BinaryReader reader, int size, int typeSize, ReadOnlySpan<int> shape)
         {
             var bytes = reader.ReadBytes(size * typeSize);
+            if (bytes.Length != size * typeSize) {
+                throw new EndOfStreamException($"[TensorCache] Expected {size * typeSize} bytes of tensor data, got {bytes.Length}.");
+            }
             var data = new T[size];
             Buffer.BlockCopy(bytes, 0, data, 0, bytes.Length);
             Tensor<T> tensor = new DenseTensor<T>(data, shape);
