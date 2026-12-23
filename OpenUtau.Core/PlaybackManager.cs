@@ -501,6 +501,7 @@ namespace OpenUtau.Core {
                 StartPlayback(tickMs, playbackAdapter);
 
                 DocManager.Inst.Post(new WaveformReadyNotification());
+                RunPreRenderDeferredByStart();
             } catch (OperationCanceledException) when (passCt.IsCancellationRequested) {
                 // Superseded by a newer play/pre-render pass.
             } catch (Exception e) {
@@ -711,6 +712,18 @@ namespace OpenUtau.Core {
             }
         }
 
+        void RunPreRenderDeferredByStart() {
+            lock (preRenderGate) {
+                if (!preRenderDeferred || !PlayingMaster) {
+                    return;
+                }
+                preRenderDeferred = false;
+            }
+            if (Preferences.Default.PreRender) {
+                SchedulePreRender();
+            }
+        }
+
         sealed class PreRenderHold : IDisposable {
             PlaybackManager owner;
 
@@ -732,6 +745,10 @@ namespace OpenUtau.Core {
                 // Starting a pass swaps the cancellation source, and a paused session is still
                 // filling slots whose hashes a new pass would not match. Wait for stop or resume.
                 if (!PlayingMaster && playbackMix != null) {
+                    preRenderDeferred = true;
+                    return;
+                }
+                if (StartingToPlay) {
                     preRenderDeferred = true;
                     return;
                 }
