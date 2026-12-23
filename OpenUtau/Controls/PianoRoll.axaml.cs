@@ -833,6 +833,13 @@ namespace OpenUtau.App.Controls {
             DocManager.Inst.ExecuteCmd(new SetRangeSelectionNotification(left + partPos, right + partPos));
         }
 
+        void EndInterruptedGesture() {
+            if (DocManager.Inst.HasOpenUndoGroup) {
+                DocManager.Inst.EndUndoGroup();
+            }
+            ((IValueTip)this).HideValueTip();
+        }
+
         public void NotesCanvasPointerPressed(object sender, PointerPressedEventArgs args) {
             // A keyboard split is in progress (S held): ignore mouse clicks so the
             // current tool does not trigger a second action by accident
@@ -860,6 +867,7 @@ namespace OpenUtau.App.Controls {
                 } else {
                     args.Pointer.Capture(null);
                     editState = null;
+                    EndInterruptedGesture();
                     Cursor = null; 
                     return;
                 }
@@ -1431,6 +1439,7 @@ namespace OpenUtau.App.Controls {
                 (sender as Control)?.InvalidateVisual();
                 args.Pointer.Capture(null);
                 editState = null;
+                EndInterruptedGesture();
                 Cursor = null;
                 return;
             }
@@ -1641,6 +1650,7 @@ namespace OpenUtau.App.Controls {
                 (sender as Control)?.InvalidateVisual();
                 args.Pointer.Capture(null);
                 editState = null;
+                EndInterruptedGesture();
                 Cursor = null;
                 return;
             }
