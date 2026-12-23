@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,7 @@ namespace OpenUtau.Core.DiffSinger
         string rootPath;
         public NDArray speakerEmbeds = null;
         const string VoiceColorHeader = DiffSingerUtils.VoiceColorHeader;
+        readonly ConcurrentDictionary<string, byte> warnedSuffixes = new ConcurrentDictionary<string, byte>();
 
         public DiffSingerSpeakerEmbedManager(DsConfig dsConfig, string rootPath) {
             this.dsConfig = dsConfig;
@@ -93,9 +95,11 @@ namespace OpenUtau.Core.DiffSinger
                 throw new InvalidOperationException(
                     "Subbanks are defined in character.yaml but \"speakers\" is empty in dsconfig.yaml.");
             }
-            Log.Warning(
-                $"Speaker suffix \"{suffix}\" not found in dsConfig.speakers, falling back to first speaker. " +
-                $"Candidates: {string.Join(',', dsConfig.speakers)}.");
+            if (warnedSuffixes.TryAdd(suffix, 0)) {
+                Log.Warning(
+                    $"Speaker suffix \"{suffix}\" not found in dsConfig.speakers, falling back to first speaker. " +
+                    $"Candidates: {string.Join(',', dsConfig.speakers)}.");
+            }
             return 0;
         }
 
