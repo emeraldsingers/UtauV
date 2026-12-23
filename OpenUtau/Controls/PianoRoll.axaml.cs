@@ -481,6 +481,18 @@ namespace OpenUtau.App.Controls {
             });
         }
 
+        void OnMenuTikTokMode(object sender, RoutedEventArgs args) {
+            if (MainWindow == null) {
+                return;
+            }
+            ViewModel.IsTikTokMode = !ViewModel.IsTikTokMode;
+            if (ViewModel.IsTikTokMode) {
+                MainWindow.EnterTikTokMode();
+            } else {
+                MainWindow.ExitTikTokMode();
+            }
+        }
+
         void OnHidePianoRoll(object sender, RoutedEventArgs args) {
             if (RootWindow.DataContext is MainWindowViewModel mwvm) {
                 mwvm.ShowPianoRoll = false;

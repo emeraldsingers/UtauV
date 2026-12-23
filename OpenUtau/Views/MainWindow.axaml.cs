@@ -45,6 +45,7 @@ namespace OpenUtau.App.Views {
         private readonly ValueGlide trackHeight;
 
         private PianoRollDetachedWindow? pianoRollWindow;
+        private (bool Detach, int AutoScroll, double Margin)? beforeTikTok;
         private PianoRoll? pianoRoll;
         private WindowNotificationManager notificationManager;
 
@@ -1807,6 +1808,52 @@ namespace OpenUtau.App.Views {
             }
         }
 
+        public void EnterTikTokMode() {
+            if (pianoRoll == null) {
+                return;
+            }
+            var prefs = Preferences.Default;
+            beforeTikTok = (prefs.DetachPianoRoll, prefs.PlaybackAutoScroll, prefs.PlayPosMarkerMargin);
+            if (pianoRollWindow != null && pianoRollWindow.WindowState == WindowState.Normal) {
+                prefs.PianorollWindowSize.Set(pianoRollWindow.Width, pianoRollWindow.Height,
+                    pianoRollWindow.Position.X, pianoRollWindow.Position.Y, (int)pianoRollWindow.WindowState);
+            }
+            prefs.DetachPianoRoll = true;
+            SetPianoRollAttachment();
+            pianoRollWindow?.Show();
+            pianoRollWindow?.SetTikTokMode(true);
+            prefs.PlaybackAutoScroll = 1;
+            prefs.PlayPosMarkerMargin = 0.5;
+            RefreshPianoRollViewMenu();
+        }
+
+        public void ExitTikTokMode() {
+            RestorePreferencesBeforeTikTok();
+            pianoRollWindow?.SetTikTokMode(false);
+            SetPianoRollAttachment();
+            RefreshPianoRollViewMenu();
+        }
+
+        private void RestorePreferencesBeforeTikTok() {
+            if (beforeTikTok is not { } before) {
+                return;
+            }
+            beforeTikTok = null;
+            Preferences.Default.DetachPianoRoll = before.Detach;
+            Preferences.Default.PlaybackAutoScroll = before.AutoScroll;
+            Preferences.Default.PlayPosMarkerMargin = before.Margin;
+            Preferences.Save();
+        }
+
+        private void RefreshPianoRollViewMenu() {
+            var model = pianoRoll?.ViewModel;
+            model?.RaisePropertyChanged(nameof(PianoRollViewModel.PlaybackAutoScroll0));
+            model?.RaisePropertyChanged(nameof(PianoRollViewModel.PlaybackAutoScroll1));
+            model?.RaisePropertyChanged(nameof(PianoRollViewModel.PlaybackAutoScroll2));
+            model?.RaisePropertyChanged(nameof(PianoRollViewModel.PianoRollDetached));
+            model?.RaisePropertyChanged(nameof(PianoRollViewModel.HideMenuItemVisible));
+        }
+
         public void MainPagePointerWheelChanged(object sender, PointerWheelEventArgs args) {
             var delta = args.Delta;
             if (args.KeyModifiers == KeyModifiers.None || args.KeyModifiers == KeyModifiers.Shift) {
@@ -2626,6 +2673,7 @@ namespace OpenUtau.App.Views {
         }
 
         private void FinishClosingCleanup() {
+            RestorePreferencesBeforeTikTok();
             if (Preferences.Default.ClearCacheOnQuit) {
                 Log.Information("Clearing cache...");
                 PathManager.Inst.ClearCache();
