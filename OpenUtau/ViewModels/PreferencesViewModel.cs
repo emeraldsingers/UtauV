@@ -633,6 +633,7 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
             DegreeStyle = Preferences.Default.DegreeStyle;
             UseTrackColor = Preferences.Default.UseTrackColor;
             UseTrackColorInPianoRoll = Preferences.Default.UseTrackColorInPianoRoll;
+            ExtendEndingPhonemes = Preferences.Default.ExtendEndingPhonemes;
             TrackColorOpacity = Preferences.Default.TrackColorOpacity * 100;
             UseCustomSingerTheme = Preferences.Default.UseCustomSingerTheme;
             ShowPortrait = Preferences.Default.ShowPortrait;

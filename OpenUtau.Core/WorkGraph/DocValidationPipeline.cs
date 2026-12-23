@@ -473,6 +473,7 @@ namespace OpenUtau.Core.WorkGraph {
             // Pass 2: Duration, Oto, Overlap/Preutter, and updating Prev's TailIntrude/TailOverlap.
             var timeAxis = doc.TimeAxis;
             bool singerReady = singer != null && singer.Found && singer.Loaded;
+            bool extendEndings = Util.Preferences.Default.ExtendEndingPhonemes;
             for (int i = 0; i < count; i++) {
                 var cur = items[i];
                 var prev = i > 0 ? items[i - 1] : null;
@@ -484,6 +485,14 @@ namespace OpenUtau.Core.WorkGraph {
                 if (!cur.Error) {
                     int leadingExtendedEnd = cur.LeadingNote.Position + cur.LeadingEntry.ExtendedDuration;
                     int dur = leadingExtendedEnd - cur.Position;
+                    if (extendEndings && next?.LeadingNote.Id != cur.LeadingNote.Id) {
+                        UOto? endingOto = null;
+                        if (singerReady) {
+                            singer!.TryGetOto(cur.Phoneme, out endingOto);
+                        }
+                        double tailMs = GetEndingTailMs(endingOto, GetExpressionValue(cur, Format.Ustx.VEL));
+                        dur = Math.Max(dur, timeAxis.MsPosToTickPos(tailMs) - timeAxis.MsPosToTickPos(0));
+                    }
                     if (next != null) {
                         int noteEnd = cur.Note.Position + cur.NoteEntry.ClampedDuration;
                         if (next.NoteEntry.Index == cur.NoteEntry.NextIndex && noteEnd == next.Note.Position) {
@@ -639,6 +648,15 @@ namespace OpenUtau.Core.WorkGraph {
                     ErrorException: cur.ErrorException));
             }
             return new LivePhonemeSnapshot(part.Id, builder.MoveToImmutable());
+        }
+
+        private static double GetEndingTailMs(UOto? oto, float velocity) {
+            double consonantStretch = Math.Pow(2.0, 1.0 - velocity / 100.0);
+            if (oto == null || oto.Consonant <= 0) {
+                return 5.0 * consonantStretch;
+            }
+            double length = oto.Cutoff < 0 ? Math.Abs(oto.Cutoff) : oto.Consonant;
+            return Math.Max(35.0, (length - oto.Preutter) * consonantStretch);
         }
 
         private static string[]? ResolveVoiceColors(USinger? singer, TrackDoc track) {
