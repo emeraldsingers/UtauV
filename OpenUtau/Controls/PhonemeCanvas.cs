@@ -71,6 +71,7 @@ namespace OpenUtau.App.Controls {
         private Geometry pointGeometry;
         private Guid? mouseoverNoteId;
         private int mouseoverPhonemeIndex = -1;
+        private readonly MarkThinner thinner = new MarkThinner();
 
         public PhonemeCanvas() {
             ClipToBounds = true;
@@ -153,6 +154,19 @@ namespace OpenUtau.App.Controls {
             var phonemes = liveSnap.Phonemes;
             Guid? hoverNoteId = mouseoverNoteId;
             int hoverPhonemeIndex = mouseoverPhonemeIndex;
+            bool dense = viewModel.TickWidth <= ViewConstants.PianoRollTickWidthShowDetails;
+            thinner.Begin(dense);
+            IPen? narrowPen = null;
+            double narrowLeft = 0;
+            double narrowRight = 0;
+            double narrowTop = 0;
+            void FlushNarrow() {
+                if (narrowPen != null) {
+                    context.DrawRectangle(narrowPen.Brush, null,
+                        new Rect(narrowLeft - 0.5, narrowTop - 0.5, narrowRight - narrowLeft + 1, y + height - narrowTop + 1));
+                    narrowPen = null;
+                }
+            }
 
             for (int i = 0; i < phonemes.Length; i++) {
                 var phoneme = phonemes[i];
@@ -192,24 +206,51 @@ namespace OpenUtau.App.Controls {
                         var point2 = new Point(x2, y + y2);
                         var point3 = new Point(x3, y + y3);
                         var point4 = new Point(x4, y + y4);
-                        var polyline = new PolylineGeometry(new Point[] { point0, point1, point2, point3, point4 }, true);
-                        context.DrawGeometry(brush, pen, polyline);
+                        if (dense && x4 - x0 < 4) {
+                            double top = y + Math.Min(y1, Math.Min(y2, y3));
+                            if (narrowPen != null && (!ReferenceEquals(narrowPen, pen) ||
+                                    x0 > narrowRight + 1 || x4 < narrowLeft - 1 || Math.Abs(top - narrowTop) > 1)) {
+                                FlushNarrow();
+                            }
+                            if (narrowPen == null) {
+                                narrowPen = pen;
+                                narrowLeft = x0;
+                                narrowRight = x4;
+                                narrowTop = top;
+                            } else {
+                                narrowLeft = Math.Min(narrowLeft, x0);
+                                narrowRight = Math.Max(narrowRight, x4);
+                                narrowTop = Math.Min(narrowTop, top);
+                            }
+                        } else {
+                            FlushNarrow();
+                            var polyline = new PolylineGeometry(new Point[] { point0, point1, point2, point3, point4 }, true);
+                            context.DrawGeometry(brush, pen, polyline);
+                        }
 
                         brush = phoneme.HasPreutterDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
-                        using (var state = context.PushTransform(Matrix.CreateTranslation(x0, y + y0 - 1))) {
+                        if (thinner.ShouldDraw(0, x0, y0, brush, pen)) {
+                            FlushNarrow();
+                            using var state = context.PushTransform(Matrix.CreateTranslation(x0, y + y0 - 1));
                             context.DrawGeometry(brush, pen, pointGeometry);
                         }
                         brush = phoneme.HasAttackTimeDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
-                        using (var state = context.PushTransform(Matrix.CreateTranslation(point1))) {
+                        if (thinner.ShouldDraw(1, x1, y1, brush, pen)) {
+                            FlushNarrow();
+                            using var state = context.PushTransform(Matrix.CreateTranslation(point1));
                             context.DrawGeometry(brush, pen, pointGeometry);
                         }
                         brush = phoneme.HasReleaseTimeDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
-                        using (var state = context.PushTransform(Matrix.CreateTranslation(point3))) {
+                        if (thinner.ShouldDraw(2, x3, y3, brush, pen)) {
+                            FlushNarrow();
+                            using var state = context.PushTransform(Matrix.CreateTranslation(point3));
                             context.DrawGeometry(brush, pen, pointGeometry);
                         }
                         if (i + 1 < phonemes.Length && phonemes[i + 1].Adjacent) {
                             brush = phonemes[i + 1].HasOverlapDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
-                            using (var state = context.PushTransform(Matrix.CreateTranslation(x4, y + y4 - 1))) {
+                            if (thinner.ShouldDraw(3, x4, y4, brush, pen)) {
+                                FlushNarrow();
+                                using var state = context.PushTransform(Matrix.CreateTranslation(x4, y + y4 - 1));
                                 context.DrawGeometry(brush, pen, pointGeometry);
                             }
                         }
@@ -220,7 +261,10 @@ namespace OpenUtau.App.Controls {
                 if (phoneme.RawPosition != phoneme.Position) {
                     penPos = ThemeManager.AccentPen2Thickness3;
                 }
-                context.DrawLine(penPos, new Point(x, y), new Point(x, y + height));
+                if (thinner.ShouldDraw(4, x, 0, null, penPos)) {
+                    FlushNarrow();
+                    context.DrawLine(penPos, new Point(x, y), new Point(x, y + height));
+                }
 
                 // FIXME: Changing code below may break `HitTestAlias`.
                 if (viewModel.TickWidth > ViewConstants.PianoRollTickWidthShowDetails) {
@@ -239,6 +283,7 @@ namespace OpenUtau.App.Controls {
                     }
                 }
             }
+            FlushNarrow();
         }
     }
 }

@@ -84,6 +84,7 @@ namespace OpenUtau.App.Controls {
         private CurveSelection curveSelection = new CurveSelection();
         private Geometry pointGeometry;
         private Geometry circleGeometry;
+        private readonly MarkThinner thinner = new MarkThinner();
 
         public ExpressionCanvas() {
             ClipToBounds = true;
@@ -363,6 +364,7 @@ namespace OpenUtau.App.Controls {
                     notesById[partDoc.Notes[n].Id] = partDoc.Notes[n];
                 }
                 var phonemes = livePhonemes.Phonemes;
+                thinner.Begin(viewModel.TickWidth <= ViewConstants.PianoRollTickWidthShowDetails);
                 for (int pIdx = 0; pIdx < phonemes.Length; pIdx++) {
                     var phoneme = phonemes[pIdx];
                     if (phoneme.Error) {
@@ -389,6 +391,12 @@ namespace OpenUtau.App.Controls {
                         double valueHeight = Math.Round(Bounds.Height - Bounds.Height * (value - descriptor.Min) / (descriptor.Max - descriptor.Min));
                         double zeroHeight = Math.Round(Bounds.Height - Bounds.Height * (0f - descriptor.Min) / (descriptor.Max - descriptor.Min));
 
+                        var handleBrush = overriden ? brush : ThemeManager.BackgroundBrush;
+                        bool drawHandle = thinner.ShouldDraw(0, x1, valueHeight, handleBrush, vPen);
+                        if (!thinner.ShouldDraw(3, x1, valueHeight, handleBrush, vPen, 2) && x2 - x1 <= 4) {
+                            continue;
+                        }
+
                         double rectX = x1;
                         double rectY = Math.Min(zeroHeight, valueHeight);
                         double rectHeight = Math.Abs(zeroHeight - valueHeight);
@@ -403,10 +411,14 @@ namespace OpenUtau.App.Controls {
                         context.DrawLine(vPen, new Point(x1 + 0.5, zeroHeight + 0.5), new Point(x1 + 0.5, valueHeight + 3));
                         context.DrawLine(hPen, new Point(x1 + 3, valueHeight), new Point(Math.Max(x1 + 3, x2), valueHeight));
 
-                        using (var state = context.PushTransform(Matrix.CreateTranslation(x1 + 0.5, valueHeight))) {
-                            context.DrawGeometry(overriden ? brush : ThemeManager.BackgroundBrush, vPen, pointGeometry);
+                        if (drawHandle) {
+                            using var state = context.PushTransform(Matrix.CreateTranslation(x1 + 0.5, valueHeight));
+                            context.DrawGeometry(handleBrush, vPen, pointGeometry);
                         }
                     } else if (descriptor.Type == UExpressionType.Options) {
+                        if (!thinner.ShouldDraw(overriden ? 2 : 1, x1, value, null, hPen)) {
+                            continue;
+                        }
                         for (int i = 0; i < descriptor.Options.Length; ++i) {
                             double y = optionHeight * (descriptor.Options.Length - 1 - i + 0.5);
                             using (var state = context.PushTransform(Matrix.CreateTranslation(x1 + 4.5, y))) {
