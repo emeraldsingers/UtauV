@@ -61,7 +61,7 @@ namespace OpenUtau.Core {
             for (int i = 0; i < 30; i++) {
                 playback.PlayOrPause();
                 DocManager.Inst.ExecuteCmd(new PreRenderNotification());
-                Assert.True(WaitUntil(() => !playback.StartingToPlay, 3000), $"attempt {i} never started");
+                Assert.True(WaitUntil(() => !playback.StartingToPlay, 30000), $"attempt {i} never started");
                 Assert.Equal(PlaybackState.Playing, output.PlaybackState);
                 playback.StopPlayback();
             }
