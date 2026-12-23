@@ -712,10 +712,8 @@ namespace OpenUtau.Core.Doc {
             float t = (nPos - nStart) / nPeriod + Shift / 100f;
             float y;
             if (Variation > 0 || PitchVariation > 0) {
-                SimplexNoise.Noise.Seed = VariationSeed;
-                float variationPhaseShift = SimplexNoise.Noise.Generate(t * VariationFreq) * 0.33F;
-                SimplexNoise.Noise.Seed = VariationSeed + 1;
-                float pitchNoise = SimplexNoise.Noise.Generate(t * VariationFreq) * 100 * PitchVariation;
+                float variationPhaseShift = SimplexNoise.Noise.Generate(VariationSeed, t * VariationFreq) * 0.33F;
+                float pitchNoise = SimplexNoise.Noise.Generate(VariationSeed + 1, t * VariationFreq) * 100 * PitchVariation;
                 t += variationPhaseShift * Variation;
                 float normalizedDepth = 200 * ((Depth - 5) / (200 - 5));
                 y = (float)Math.Sin(2 * Math.PI * t) * Depth + (Depth / 100 * Drift) + (normalizedDepth / 100 * pitchNoise);

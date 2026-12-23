@@ -245,11 +245,9 @@ namespace OpenUtau.Core.Ustx {
             float t = (nPos - nStart) / nPeriod + shift / 100f;
             float y;
             if(variation > 0 || pitchVariation > 0) {
-                Noise.Seed = variationSeed; // setting seed might need optimization
                 // * 0.33F so it has a reasonable base value, it's too much at unity
-                float variationPhaseShift = Noise.Generate(t * variationFreq) * 0.33F;
-                Noise.Seed = variationSeed + 1;
-                float pitchNoise = Noise.Generate(t * variationFreq) * 100 * pitchVariation;
+                float variationPhaseShift = Noise.Generate(variationSeed, t * variationFreq) * 0.33F;
+                float pitchNoise = Noise.Generate(variationSeed + 1, t * variationFreq) * 100 * pitchVariation;
                 t += variationPhaseShift * variation;
                 float normalizedDepth = 200 * ((depth - 5) / (200 - 5));
                 y = (float)Math.Sin(2 * Math.PI * t) * depth + (depth / 100 * drift) + (normalizedDepth / 100 * pitchNoise);
@@ -286,10 +284,9 @@ namespace OpenUtau.Core.Ustx {
             float t = (nPos - nStart) / nPeriod + shift / 100f;
             float reduction;
             if(variation > 0) {
-                Noise.Seed = variationSeed; // setting seed might need optimization
                 // * 0.33F so it has a reasonable base value, it's too much at unity
                 // TODO actually use pitch variation to influence volume link too??
-                float variationPhaseShift = Noise.Generate(t * variationFreq) * 0.33F;
+                float variationPhaseShift = Noise.Generate(variationSeed, t * variationFreq) * 0.33F;
                 t += variationPhaseShift * variation;
                 reduction = (-(float)Math.Sin(2 * Math.PI * t) / 2 + 0.3f) * volLink / 100;
             } else {

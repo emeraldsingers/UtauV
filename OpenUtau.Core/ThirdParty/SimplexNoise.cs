@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // Based on work by Heikki Törmälä (2012) and Stefan Gustavson (2006).
 
 using System;
+using System.Threading;
 
 namespace SimplexNoise
 {
@@ -181,6 +182,36 @@ namespace SimplexNoise
         /// <returns></returns>
         public static float Generate(float x) // made public
         {
+            return Generate(_perm, x);
+        }
+
+        private sealed record SeedTable(int Seed, byte[] Perm);
+
+        private static readonly SeedTable[] _seedTables = new SeedTable[64];
+
+        private static byte[] GetPerm(int seed)
+        {
+            if (seed == 0)
+                return PermOriginal;
+            ref var slot = ref _seedTables[seed & 63];
+            var table = Volatile.Read(ref slot);
+            if (table == null || table.Seed != seed)
+            {
+                var perm = new byte[256];
+                new Random(seed).NextBytes(perm);
+                table = new SeedTable(seed, perm);
+                Volatile.Write(ref slot, table);
+            }
+            return table.Perm;
+        }
+
+        public static float Generate(int seed, float x)
+        {
+            return Generate(GetPerm(seed), x);
+        }
+
+        private static float Generate(byte[] perm, float x)
+        {
             var i0 = FastFloor(x);
             var i1 = i0 + 1;
             var x0 = x - i0;
@@ -188,11 +219,11 @@ namespace SimplexNoise
 
             var t0 = 1.0f - x0 * x0;
             t0 *= t0;
-            var n0 = t0 * t0 * Grad(_perm[i0 & 0xff], x0);
+            var n0 = t0 * t0 * Grad(perm[i0 & 0xff], x0);
 
             var t1 = 1.0f - x1 * x1;
             t1 *= t1;
-            var n1 = t1 * t1 * Grad(_perm[i1 & 0xff], x1);
+            var n1 = t1 * t1 * Grad(perm[i1 & 0xff], x1);
             // The maximum value of this noise is 8*(3/4)^4 = 2.53125
             // A factor of 0.395 scales to fit exactly within [-1,1]
             return 0.395f * (n0 + n1);
