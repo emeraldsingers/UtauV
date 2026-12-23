@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
+using OpenUtau.App.Roflofic;
 using OpenUtau.App.ViewModels;
 using OpenUtau.Core;
 using OpenUtau.Core.Doc;
@@ -76,6 +77,7 @@ namespace OpenUtau.App.Controls {
         public PhonemeCanvas() {
             ClipToBounds = true;
             pointGeometry = new EllipseGeometry(new Rect(-2.5, -2.5, 5, 5));
+            RofloficEffects.Changed += InvalidateVisual;
             MessageBus.Current.Listen<NotesRefreshEvent>()
                 .Subscribe(_ => InvalidateVisual());
             MessageBus.Current.Listen<NotesSelectionEvent>()
@@ -235,6 +237,10 @@ namespace OpenUtau.App.Controls {
 
                         var pen = selectedNoteIds.Contains(phoneme.NoteId) ? selectedPen : phonemePen;
                         var brush = selectedNoteIds.Contains(phoneme.NoteId) ? selectedBrush : phonemeBrush;
+                        if (RofloficEffects.RainbowEnabled) {
+                            pen = RofloficEffects.Pen(phoneme.Position * 0.002, 1.5);
+                            brush = RofloficEffects.Brush(phoneme.Position * 0.002, 110);
+                        }
 
                         var point0 = new Point(x0, y + y0);
                         var point1 = new Point(x1, y + y1);
@@ -293,6 +299,9 @@ namespace OpenUtau.App.Controls {
                 }
 
                 var penPos = phoneme.RawPosition != phoneme.Position ? movedPositionPen : positionPen;
+                if (RofloficEffects.RainbowEnabled) {
+                    penPos = RofloficEffects.Pen(phoneme.Position * 0.002, 2);
+                }
                 if (thinner.ShouldDraw(4, x, 0, null, penPos)) {
                     FlushNarrow();
                     context.DrawLine(penPos, new Point(x, y), new Point(x, y + height));
@@ -307,11 +316,14 @@ namespace OpenUtau.App.Controls {
                         bool isHovered = hoverNoteId == phoneme.NoteId && hoverPhonemeIndex == phoneme.PhonemeIndex;
                         using (var state = context.PushTransform(Matrix.CreateTranslation(textX + 2, textY))) {
                             bool isSelected = selectedNoteIds.Contains(phoneme.NoteId);
-                            var pen = isHovered ? ThemeManager.AccentPen1Thickness2
+                            bool isRainbow = RofloficEffects.RainbowEnabled && !phoneme.Error;
+                            var pen = isRainbow ? RofloficEffects.Pen(phoneme.Position * 0.002, 1.5)
+                                : isHovered ? ThemeManager.AccentPen1Thickness2
                                 : phoneme.Error ? ErrorPen
                                 : isSelected ? ThemeManager.AccentPen2
                                 : ThemeManager.NeutralAccentPenSemi;
-                            var background = isHovered ? ThemeManager.AccentBrush1Semi
+                            var background = isRainbow ? RofloficEffects.Brush(phoneme.Position * 0.002, 100)
+                                : isHovered ? ThemeManager.AccentBrush1Semi
                                 : isSelected && !phoneme.Error ? ThemeManager.AccentBrush2Semi
                                 : ThemeManager.BackgroundBrush;
                             context.DrawRectangle(background, pen, new Rect(new Point(-2, 1.5), size), 4, 4);

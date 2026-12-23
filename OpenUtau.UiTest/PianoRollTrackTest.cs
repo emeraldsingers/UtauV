@@ -314,6 +314,25 @@ namespace OpenUtau.UiTest {
         }, AdjacentParts);
 
         [Fact]
+        public void RainbowColorsThePhonemes() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var phonemes = window.GetVisualDescendants().OfType<Control>().Single(c => c.GetType().Name == "PhonemeCanvas");
+            int Vivid() => PixelsOf(window, phonemes).Count(c =>
+                Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) > 200);
+            bool enabled = notesVm.ShowRainbowEffect;
+            try {
+                notesVm.ShowRainbowEffect = false;
+                HeadlessUi.Flush();
+                int before = Vivid();
+                notesVm.ShowRainbowEffect = true;
+                HeadlessUi.Flush();
+                HeadlessUi.SaveScreenshot(window, "RainbowPhonemes");
+                Assert.True(Vivid() > before + 50, $"{before} vivid pixels before, {Vivid()} with the rainbow");
+            } finally {
+                notesVm.ShowRainbowEffect = enabled;
+            }
+        });
+
+        [Fact]
         public void ScrollsOverTheTrackAndShowsTheOtherParts() => WithPianoRoll((window, notesVm, canvas, parts) => {
             var (open, other) = (parts[0], parts[1]);
             Assert.Equal(open.Id, notesVm.PartId);
