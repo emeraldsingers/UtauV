@@ -19,6 +19,7 @@ namespace OpenUtau.App.ViewModels {
         private NoteDoc[]? notes;
         private NoteDoc[]? selection;
         private string[]? startLyrics;
+        private bool active;
 
         public LyricsViewModel() {
             this.WhenAnyValue(x => x.LivePreview,
@@ -45,6 +46,7 @@ namespace OpenUtau.App.ViewModels {
             CurrentCount = TotalCount;
             Text = SplitLyrics.Join(startLyrics!);
             DocManager.Inst.StartUndoGroup("command.note.lyric");
+            active = true;
         }
 
         private void Preview(bool update) {
@@ -52,9 +54,12 @@ namespace OpenUtau.App.ViewModels {
             if (startLyrics == null || notes == null || partId is not Guid id) {
                 return;
             }
-            DocManager.Inst.RollBackUndoGroup();
             var lyrics = SplitLyrics.Split(Text);
             CurrentCount = lyrics.Count;
+            if (!active) {
+                return;
+            }
+            DocManager.Inst.RollBackUndoGroup();
             if (update) {
                 var changedIds = new System.Collections.Generic.List<Guid>();
                 var changedLyrics = new System.Collections.Generic.List<string>();
@@ -90,15 +95,23 @@ namespace OpenUtau.App.ViewModels {
 
         public void Cancel() {
             DocManager.Inst.RollBackUndoGroup();
-            DocManager.Inst.EndUndoGroup();
+            Close();
             Preferences.Default.LyricLivePreview = LivePreview;
             Preferences.Default.LyricApplySelectionOnly = ApplySelection;
             Preferences.Save();
         }
 
+        public void Close() {
+            if (!active) {
+                return;
+            }
+            active = false;
+            DocManager.Inst.EndUndoGroup();
+        }
+
         public void Finish() {
             Preview(true);
-            DocManager.Inst.EndUndoGroup();
+            Close();
             Preferences.Default.LyricLivePreview = LivePreview;
             Preferences.Default.LyricApplySelectionOnly = ApplySelection;
             Preferences.Save();

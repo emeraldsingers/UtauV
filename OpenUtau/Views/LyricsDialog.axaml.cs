@@ -15,6 +15,11 @@ namespace OpenUtau.App.Views {
             DIALOG_Box.Focus();
         }
 
+        protected override void OnClosed(EventArgs e) {
+            base.OnClosed(e);
+            (DataContext as LyricsViewModel)?.Close();
+        }
+
         void OnCancel(object? sender, RoutedEventArgs e) {
             (DataContext as LyricsViewModel)!.Cancel();
             Close();
