@@ -15,7 +15,10 @@ using Avalonia.Threading;
 using OpenUtau.App.ViewModels;
 using OpenUtau.App.Views;
 using OpenUtau.Core;
+using OpenUtau.Core.DiffSinger;
+using OpenUtau.Core.Doc;
 using OpenUtau.Core.Editing;
+using OpenUtau.Core.Render;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using OpenUtau.ViewModels;
@@ -171,6 +174,8 @@ namespace OpenUtau.App.Controls {
             });
             ViewModel.NoteBatchEdits.AddRange(new List<BatchEdit>() {
                 new LoadRenderedPitch(),
+                new AutoPitchEdit(),
+                new AutoPitchEditLegacy(),
                 new RefreshRealCurves(),
                 new AddTailNote("-", "pianoroll.menu.notes.addtaildash"),
                 new AddTailNote("R", "pianoroll.menu.notes.addtailrest"),
@@ -183,6 +188,8 @@ namespace OpenUtau.App.Controls {
                 new CommonnotePaste(),
                 new FixOverlap(),
                 new BakePitch(),
+                new BakePointsToPITD(),
+                new SimplifyPitchPoints(),
                 new RandomizeTiming(),
                 new RandomizePhonemeOffset()
             }.Select(edit => new MenuItemViewModel() {
@@ -190,9 +197,18 @@ namespace OpenUtau.App.Controls {
                 Command = noteBatchEditCommand,
                 CommandParameter = edit,
             }));
-            if (ViewModel.NoteBatchEdits.Count > 0) {
-                ViewModel.NoteBatchEdits[0].InputGesture = new KeyGesture(Key.R, KeyModifiers.Control);
+            foreach (var item in ViewModel.NoteBatchEdits) {
+                item.InputGesture = item.CommandParameter switch {
+                    LoadRenderedPitch => new KeyGesture(Key.R, KeyModifiers.Control),
+                    AutoPitchEdit => new KeyGesture(Key.E, cmdKey),
+                    AutoPitchEditLegacy => new KeyGesture(Key.T, cmdKey),
+                    _ => item.InputGesture,
+                };
             }
+            ViewModel.NoteBatchEdits.Insert(0, new MenuItemViewModel() {
+                Header = ThemeManager.GetString("pianoroll.menu.notes.harmgen"),
+                Command = ReactiveCommand.CreateFromTask(GenerateHarmonies),
+            });
             ViewModel.LyricBatchEdits.AddRange(new List<BatchEdit>() {
                 new RomajiToHiragana(),
                 new HiraganaToRomaji(),
@@ -219,6 +235,7 @@ namespace OpenUtau.App.Controls {
                 new ResetVibratos(),
                 new ClearTimings(),
                 new ResetAliases(),
+                new AutoPitchUnload(),
             }.Select(edit => new MenuItemViewModel() {
                 Header = ThemeManager.GetString(edit.Name),
                 Command = noteBatchEditCommand,
@@ -238,13 +255,13 @@ namespace OpenUtau.App.Controls {
             } catch (Exception e) {
                 Log.Error(e, "Failed to load external batch edits.");
             }
-            ViewModel.NoteBatchEdits.Insert(6, new MenuItemViewModel() {
+            ViewModel.NoteBatchEdits.Insert(9, new MenuItemViewModel() {
                 Header = ThemeManager.GetString("pianoroll.menu.notes.addbreath"),
                 Command = ReactiveCommand.Create(() => {
                     AddBreathNote();
                 })
             });
-            ViewModel.NoteBatchEdits.Insert(9, new MenuItemViewModel() {
+            ViewModel.NoteBatchEdits.Insert(12, new MenuItemViewModel() {
                 Header = ThemeManager.GetString("pianoroll.menu.notes.quantize"),
                 Command = ReactiveCommand.Create(() => {
                     QuantizeNotes();
@@ -254,6 +271,12 @@ namespace OpenUtau.App.Controls {
                 Header = ThemeManager.GetString("pianoroll.menu.notes.randomizetuning"),
                 Command = ReactiveCommand.Create(() => {
                     RandomizeTuning();
+                })
+            });
+            ViewModel.NoteBatchEdits.Add(new MenuItemViewModel() {
+                Header = ThemeManager.GetString("pianoroll.menu.notes.randompitd"),
+                Command = ReactiveCommand.Create(() => {
+                    RandomizePitchDeviation();
                 })
             });
             ViewModel.NoteBatchEdits.Add(new MenuItemViewModel() {
@@ -629,6 +652,50 @@ namespace OpenUtau.App.Controls {
                 }
             };
             dialog.ShowDialog(RootWindow);
+        }
+
+        async Task GenerateHarmonies() {
+            if (ViewModel?.NotesViewModel is not { } notesVm || notesVm.CurrentPartDoc is not { } openPart) {
+                return;
+            }
+            var dialog = new HarmGenDialog();
+            dialog.LoadData(MutableProjectBridge.ToMutable(DocManager.Inst.ProjectDoc), openPart.TrackNo);
+            await dialog.ShowDialog(RootWindow);
+            if (dialog.Config == null || notesVm.PartId is not Guid partId) {
+                return;
+            }
+            RunNoteEdit(new HarmGenEdit(dialog.Config), partId);
+        }
+
+        void RandomizePitchDeviation() {
+            var notesVM = ViewModel.NotesViewModel;
+            if (notesVM.PartId is not Guid partId) {
+                return;
+            }
+            if (notesVM.Selection.IsEmpty) {
+                _ = MessageBox.Show(
+                    RootWindow,
+                    ThemeManager.GetString("lyrics.selectnotes"),
+                    ThemeManager.GetString("lyrics.caption"),
+                    MessageBox.MessageBoxButtons.Ok);
+                return;
+            }
+            var scaleDialog = new SliderDialog("Random Scale", 1, 0, 2, 0.01);
+            scaleDialog.onFinish = scale => {
+                var freqDialog = new SliderDialog("Random Frequency", 1, 0.1, 6, 0.1);
+                freqDialog.onFinish = freq => RunNoteEdit(new RandomPitchDeviation((float)scale, (float)freq), partId);
+                freqDialog.ShowDialog(RootWindow);
+            };
+            scaleDialog.ShowDialog(RootWindow);
+        }
+
+        void RunNoteEdit(BatchEdit edit, Guid partId) {
+            try {
+                edit.Run(DocManager.Inst.ProjectDoc, partId, ViewModel.NotesViewModel.Selection.ToDocList().Select(n => n.Id).ToList(), DocManager.Inst);
+            } catch (Exception e) {
+                var customEx = new MessageCustomizableException("Failed to run editing macro", "<translate:errors.failed.runeditingmacro>", e);
+                DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
+            }
         }
 
         void LengthenCrossfade() {
@@ -1123,6 +1190,14 @@ namespace OpenUtau.App.Controls {
                             Command = ReactiveCommand.Create(() => ViewModel.NotesViewModel.PasteSelectedParams(RootWindow)),
                             InputGesture = new KeyGesture(Key.V, KeyModifiers.Alt),
                         });
+                        if (ViewModel.NotesViewModel.IsDiffSinger) {
+                            ViewModel.NotesContextMenuItems.Add(new MenuItemViewModel() {
+                                Header = ThemeManager.GetString("pianoroll.menu.notes.regeneratediffsinger"),
+                                Command = noteBatchEditCommand,
+                                CommandParameter = new RegenerateDiffSingerPhrase(),
+                                InputGesture = new KeyGesture(Key.R, KeyModifiers.Control | KeyModifiers.Shift),
+                            });
+                        }
                         ViewModel.NotesContextMenuItems.Add(new MenuItemViewModel() {
                             Header = ThemeManager.GetString("pianoroll.menu.notes"),
                             Items = ViewModel.NoteBatchEdits.ToArray(),
@@ -1155,6 +1230,13 @@ namespace OpenUtau.App.Controls {
                             Header = ThemeManager.GetString("context.note.clearcache"),
                             Command = ViewModel.ClearPhraseCacheCommand,
                         });
+                        if (ViewModel.NotesViewModel.IsDiffSinger && Preferences.Default.DiffSingerTakeLock) {
+                            ViewModel.NotesContextMenuItems.Add(new MenuItemViewModel() {
+                                Header = ThemeManager.GetString("context.note.reroll"),
+                                Command = ViewModel.RerollTakeLockCommand,
+                                CommandParameter = hitInfo,
+                            });
+                        }
                         shouldOpenNotesContextMenu = true;
                         return;
                     }
@@ -1779,6 +1861,23 @@ namespace OpenUtau.App.Controls {
                 return;
             }
 
+            if (args.Key == Key.R && args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)) {
+                if (!notesVm.Selection.IsEmpty) {
+                    noteBatchEditCommand?.Execute(new RegenerateDiffSingerPhrase()).Subscribe();
+                }
+                args.Handled = true;
+                return;
+            }
+            if (args.Key == Key.E && args.KeyModifiers == cmdKey) {
+                noteBatchEditCommand?.Execute(new AutoPitchEdit()).Subscribe();
+                args.Handled = true;
+                return;
+            }
+            if (args.Key == Key.T && args.KeyModifiers == cmdKey) {
+                noteBatchEditCommand?.Execute(new AutoPitchEditLegacy()).Subscribe();
+                args.Handled = true;
+                return;
+            }
             if (args.Key == Key.R && args.KeyModifiers == KeyModifiers.Control) {
                 if (notesVm.PartId != null && !notesVm.Selection.IsEmpty) {
                     noteBatchEditCommand?.Execute(new LoadRenderedPitch()).Subscribe();
