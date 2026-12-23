@@ -55,7 +55,6 @@ namespace OpenUtau.Core.Render {
                 : new float[totalSamples];
             progress.Complete(phrase.phones.Length, progressInfo);
             Renderers.ApplyDynamics(phrase, result);
-            DocManager.Inst.ExecuteCmd(new WaveformReadyNotification());
             return result;
         }
 
