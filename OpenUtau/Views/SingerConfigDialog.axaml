@@ -166,7 +166,7 @@
 
       <StackPanel Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
         <Button Content="{DynamicResource menu.file.save}" Click="OnSave"/>
-        <Button Content="{DynamicResource dialogs.messagebox.cancel}" Click="OnCancel"/>
+        <Button Content="{DynamicResource button.cancel}" Click="OnCancel"/>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

@@ -17,6 +17,8 @@
   <system:String x:Key="command.batch.note">Notes batch edit</system:String>
   <system:String x:Key="command.batch.plugin">Apply plugin edit</system:String>
   <system:String x:Key="command.batch.reset">Batch reset</system:String>
+  <system:String x:Key="command.batch.simplify_pitch">Simplify pitch curve</system:String>
+  <system:String x:Key="command.batch.transfer_pitch_to_pitd">Move pitch points to PITD curve</system:String>
   <system:String x:Key="command.exp.edit">Edit expression</system:String>
   <system:String x:Key="command.exp.paste">Paste expression curve</system:String>
   <system:String x:Key="command.exp.reset">Reset expression</system:String>
@@ -59,10 +61,15 @@
   <system:String x:Key="command.track.delete">Delete track</system:String>
   <system:String x:Key="command.track.duplicate">Duplicate track</system:String>
   <system:String x:Key="command.track.exp">Edit track expressions</system:String>
+  <system:String x:Key="command.track.mixfx">Change track effects</system:String>
+  <system:String x:Key="command.track.mute">Mute track</system:String>
   <system:String x:Key="command.track.order">Edit track order</system:String>
+  <system:String x:Key="command.track.pan">Change track pan</system:String>
   <system:String x:Key="command.track.remapvc">Remap voice color</system:String>
   <system:String x:Key="command.track.setting">Change track setting</system:String>
   <system:String x:Key="command.track.singer">Change track singer</system:String>
+  <system:String x:Key="command.track.solo">Solo track</system:String>
+  <system:String x:Key="command.track.volume">Change track volume</system:String>
   <system:String x:Key="command.vibrato.edit">Edit vibrato</system:String>
 
   <system:String x:Key="context.note.clearcache">Clear cache of phrase</system:String>
@@ -287,6 +294,7 @@ OpenUtau aims to be an open source editing environment for UTAU community, with 
   <system:String x:Key="dialogs.noresampler.message">No resampler! Put your favourite resampler exe or dll in the Resamplers folder and choose it in Preferences!</system:String>
   <system:String x:Key="dialogs.recovery">Previously, OpenUtau terminated abnormally. Click here to recover.</system:String>
   <system:String x:Key="dialogs.recovery.caption">Recovery project</system:String>
+  <system:String x:Key="dialogs.recovery.prompt">Unsaved session history was found for this project. Do you want to recover it?</system:String>
   <system:String x:Key="dialogs.remaptimeaxis.message">This tool will change the tempo of the project without changing the actual positions and durations (in seconds) of notes.
   New BPM:</system:String>
   <system:String x:Key="dialogs.splitpart.caption">Splitting Part</system:String>
@@ -344,6 +352,7 @@ Do you want to continue by splitting at the nearest position after current playh
   <system:String x:Key="errors.failed.importmidi">Failed to import midi</system:String>
   <system:String x:Key="errors.failed.importustandothers">Failed to open the projects. It contains a mix of ust and other file formats.</system:String>
   <system:String x:Key="errors.failed.importustflags">The following undefined flags within the project were not imported:</system:String>
+  <system:String x:Key="errors.failed.installdependency">Failed to install dependency</system:String>
   <system:String x:Key="errors.failed.installsinger">Failed to install singer</system:String>
   <system:String x:Key="errors.failed.load">Failed to load</system:String>
   <system:String x:Key="errors.failed.loadprefs">Failed to load prefs. Initialize it.</system:String>
@@ -997,6 +1006,13 @@ Warning: this option removes custom presets.</system:String>
   <system:String x:Key="prefs.rendering.mergephrases">Phrase merge time (seconds)</system:String>
   <system:String x:Key="prefs.rendering.onnxgpu">GPU</system:String>
   <system:String x:Key="prefs.rendering.onnxrunner">Machine Learning Runner</system:String>
+  <system:String x:Key="prefs.rendering.onnx.default">Default</system:String>
+  <system:String x:Key="prefs.rendering.onnx.defaultcpu.tip">Defaults to CPU when off. Turn on to override.</system:String>
+  <system:String x:Key="prefs.rendering.onnx.override.tip">Override Default backend and device</system:String>
+  <system:String x:Key="prefs.rendering.onnx.workload.diffsinger.acoustic">DiffSinger Acoustic</system:String>
+  <system:String x:Key="prefs.rendering.onnx.workload.diffsinger.pitch">DiffSinger Pitch</system:String>
+  <system:String x:Key="prefs.rendering.onnx.workload.diffsinger.variance">DiffSinger Variance</system:String>
+  <system:String x:Key="prefs.rendering.onnx.workload.diffsinger.vocoder">DiffSinger Vocoder</system:String>
   <system:String x:Key="prefs.rendering.phasecomp">Phase Compensation</system:String>
   <system:String x:Key="prefs.rendering.prerender">Pre-render</system:String>
   <system:String x:Key="prefs.rendering.resampler">Resampler</system:String>
@@ -1178,9 +1194,12 @@ General
   <system:String x:Key="tracks.mute.only">Mute this only</system:String>
   <system:String x:Key="tracks.mute.unmuteall">Unmute all</system:String>
   <system:String x:Key="tracks.nosinger">There is no singer</system:String>
+  <system:String x:Key="tracks.nosingermatch">No matching singer</system:String>
   <system:String x:Key="tracks.openaddsingers">Open additional singers location</system:String>
+  <system:String x:Key="tracks.openlocation">Open location</system:String>
   <system:String x:Key="tracks.opensingers">Open singers location</system:String>
   <system:String x:Key="tracks.remove">Remove</system:String>
+  <system:String x:Key="tracks.removefromrecent">Remove from recent</system:String>
   <system:String x:Key="tracks.rename">Rename track</system:String>
   <system:String x:Key="tracks.searchsinger">Search singers</system:String>
   <system:String x:Key="tracks.searchterms">Search terms</system:String>
