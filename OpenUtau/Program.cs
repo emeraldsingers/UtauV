@@ -83,6 +83,7 @@ namespace OpenUtau.App {
                 .UsePlatformDetect()
                 .LogToTrace()
                 .UseReactiveUI(_ => { })
+                .With(new SkiaOptions { MaxGpuResourceSizeBytes = 256L * 1024 * 1024 })
                 .With(fontOptions);
             
             if (OS.IsLinux() && Core.Util.Preferences.Default.UseWayland) {
