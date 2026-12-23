@@ -47,6 +47,13 @@ namespace OpenUtau.App.Controls {
             AvaloniaProperty.RegisterDirect<ExpressionCanvas, ExpDisMode>(
                 nameof(DisplayMode), o => o.DisplayMode, (o, v) => o.DisplayMode = v);
 
+        public static readonly DirectProperty<ExpressionCanvas, bool> PitchEditModeProperty =
+            AvaloniaProperty.RegisterDirect<ExpressionCanvas, bool>(nameof(PitchEditMode),
+                o => o.PitchEditMode, (o, v) => o.PitchEditMode = v);
+        public static readonly DirectProperty<ExpressionCanvas, double> PitchEditDimProperty =
+            AvaloniaProperty.RegisterDirect<ExpressionCanvas, double>(nameof(PitchEditDim),
+                o => o.PitchEditDim, (o, v) => o.PitchEditDim = v);
+
         public double TickWidth {
             get => tickWidth;
             private set => SetAndRaise(TickWidthProperty, ref tickWidth, value);
@@ -73,9 +80,25 @@ namespace OpenUtau.App.Controls {
             set => SetAndRaise(DisplayModeProperty, ref displayMode, value);
         }
 
+        public bool PitchEditMode {
+            get => pitchEditMode;
+            private set => SetAndRaise(PitchEditModeProperty, ref pitchEditMode, value);
+        }
+        public double PitchEditDim {
+            get => pitchEditDim;
+            private set {
+                if (SetAndRaise(PitchEditDimProperty, ref pitchEditDim, value)) {
+                    pitchEditDimBrush = NotesCanvas.CreateDimBrush(value);
+                }
+            }
+        }
+
         private double tickWidth;
         private double tickOffset;
         private Guid? partId;
+        private bool pitchEditMode;
+        private double pitchEditDim = 59;
+        private IBrush pitchEditDimBrush = NotesCanvas.CreateDimBrush(59);
         private string key = string.Empty;
         private bool showRealCurve = true;
         private ExpDisMode displayMode = ExpDisMode.Visible;
@@ -500,6 +523,9 @@ namespace OpenUtau.App.Controls {
                         textLayout.Draw(context, new Point());
                     }
                 }
+            }
+            if (PitchEditMode) {
+                context.FillRectangle(pitchEditDimBrush, Bounds.WithX(0).WithY(0));
             }
         }
 

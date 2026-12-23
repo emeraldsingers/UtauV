@@ -154,8 +154,7 @@ namespace OpenUtau.App.Controls {
             get => pitchEditDim;
             private set {
                 if (SetAndRaise(PitchEditDimProperty, ref pitchEditDim, value)) {
-                    pitchEditDimBrush = new ImmutableSolidColorBrush(
-                        Color.FromArgb((byte)Math.Clamp(pitchEditDim * 2.55, 0, 255), 0, 0, 0));
+                    pitchEditDimBrush = CreateDimBrush(value);
                 }
             }
         }
@@ -859,6 +858,9 @@ namespace OpenUtau.App.Controls {
         // Shades where the open part isn't, darker on a dark theme to show as much.
         static readonly IBrush OutsideOpenPartLight = new SolidColorBrush(Avalonia.Media.Colors.Black, 0.12);
         static readonly IBrush OutsideOpenPartDark = new SolidColorBrush(Avalonia.Media.Colors.Black, 0.35);
+        internal static IBrush CreateDimBrush(double percent) => new ImmutableSolidColorBrush(
+            Color.FromArgb((byte)Math.Clamp(percent * 2.55, 0, 255), 0, 0, 0));
+
         // How solid the notes of the other parts on the track are.
         public const double OtherPartOpacity = 0.6;
 

@@ -45,6 +45,13 @@ namespace OpenUtau.App.Controls {
             get => background;
             private set => SetAndRaise(BackgroundProperty, ref background, value);
         }
+        public static readonly DirectProperty<PhonemeCanvas, bool> PitchEditModeProperty =
+            AvaloniaProperty.RegisterDirect<PhonemeCanvas, bool>(nameof(PitchEditMode),
+                o => o.PitchEditMode, (o, v) => o.PitchEditMode = v);
+        public static readonly DirectProperty<PhonemeCanvas, double> PitchEditDimProperty =
+            AvaloniaProperty.RegisterDirect<PhonemeCanvas, double>(nameof(PitchEditDim),
+                o => o.PitchEditDim, (o, v) => o.PitchEditDim = v);
+
         public double TickWidth {
             get => tickWidth;
             private set => SetAndRaise(TickWidthProperty, ref tickWidth, value);
@@ -63,9 +70,25 @@ namespace OpenUtau.App.Controls {
         }
 
         private IBrush background = Brushes.White;
+        public bool PitchEditMode {
+            get => pitchEditMode;
+            private set => SetAndRaise(PitchEditModeProperty, ref pitchEditMode, value);
+        }
+        public double PitchEditDim {
+            get => pitchEditDim;
+            private set {
+                if (SetAndRaise(PitchEditDimProperty, ref pitchEditDim, value)) {
+                    pitchEditDimBrush = NotesCanvas.CreateDimBrush(value);
+                }
+            }
+        }
+
         private double tickWidth;
         private double tickOffset;
         private Guid? partId;
+        private bool pitchEditMode;
+        private double pitchEditDim = 59;
+        private IBrush pitchEditDimBrush = NotesCanvas.CreateDimBrush(59);
         private bool showPhoneme = true;
 
         private HashSet<Guid> selectedNoteIds = new HashSet<Guid>();
@@ -134,6 +157,9 @@ namespace OpenUtau.App.Controls {
                 }
             }
             RenderPhonemes(context, viewModel, doc, partDoc, leftTick, rightTick);
+            if (PitchEditMode) {
+                context.FillRectangle(pitchEditDimBrush, Bounds.WithX(0).WithY(0));
+            }
         }
 
         /// <summary>Draws a part's phonemes between two ticks of that part, in that part's ticks.</summary>

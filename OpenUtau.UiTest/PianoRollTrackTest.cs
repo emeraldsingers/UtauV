@@ -333,6 +333,21 @@ namespace OpenUtau.UiTest {
         });
 
         [Fact]
+        public void PitchEditModeDimsPhonemesAndExpressions() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            notesVm.PrimaryKey = Core.Format.Ustx.VEL;
+            HeadlessUi.Flush();
+            var controls = new[] { "PhonemeCanvas", "ExpressionCanvas" }.Select(name => window.GetVisualDescendants()
+                .OfType<Control>().Last(c => c.GetType().Name == name && c.IsEffectivelyVisible)).ToArray();
+            long Light(Control control) => PixelsOf(window, control).Sum(c => (long)c.R + c.G + c.B);
+            var before = controls.Select(Light).ToArray();
+            notesVm.PitchEditMode = true;
+            HeadlessUi.Flush();
+            HeadlessUi.SaveScreenshot(window, "PitchEditDim");
+            Assert.All(controls.Zip(before), x => Assert.True(Light(x.First) < x.Second * 0.8,
+                $"{x.First.GetType().Name}: {x.Second} before, {Light(x.First)} in pitch edit mode"));
+        });
+
+        [Fact]
         public void ScrollsOverTheTrackAndShowsTheOtherParts() => WithPianoRoll((window, notesVm, canvas, parts) => {
             var (open, other) = (parts[0], parts[1]);
             Assert.Equal(open.Id, notesVm.PartId);
