@@ -93,13 +93,15 @@ namespace OpenUtau.App.Controls {
 
         private HashSet<Guid> selectedNoteIds = new HashSet<Guid>();
         private Geometry pointGeometry;
+        private Geometry pointHighlightGeometry;
         private Guid? mouseoverNoteId;
         private int mouseoverPhonemeIndex = -1;
         private readonly MarkThinner thinner = new MarkThinner();
 
         public PhonemeCanvas() {
             ClipToBounds = true;
-            pointGeometry = new EllipseGeometry(new Rect(-2.5, -2.5, 5, 5));
+            pointGeometry = new EllipseGeometry(new Rect(-3.5, -3.5, 7, 7));
+            pointHighlightGeometry = new EllipseGeometry(new Rect(-1.75, -1.75, 3.5, 3.5));
             RofloficEffects.Changed += InvalidateVisual;
             MessageBus.Current.Listen<NotesRefreshEvent>()
                 .Subscribe(_ => InvalidateVisual());
@@ -159,6 +161,14 @@ namespace OpenUtau.App.Controls {
             RenderPhonemes(context, viewModel, doc, partDoc, leftTick, rightTick);
             if (PitchEditMode) {
                 context.FillRectangle(pitchEditDimBrush, Bounds.WithX(0).WithY(0));
+            }
+        }
+
+        private void DrawEnvelopePoint(DrawingContext context, Point point, bool isActive, IPen pen) {
+            using var state = context.PushTransform(Matrix.CreateTranslation(point));
+            context.DrawGeometry(ThemeManager.AccentBrush3Semi, pen, pointGeometry);
+            if (isActive) {
+                context.DrawGeometry(ThemeManager.AccentBrush3, null, pointHighlightGeometry);
             }
         }
 
@@ -295,30 +305,26 @@ namespace OpenUtau.App.Controls {
                             context.DrawGeometry(brush, pen, polyline);
                         }
 
-                        brush = phoneme.HasPreutterDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                        brush = phoneme.HasPreutterDelta ? ThemeManager.AccentBrush3 : ThemeManager.AccentBrush3Semi;
                         if (thinner.ShouldDraw(0, x0, y0, brush, pen)) {
                             FlushNarrow();
-                            using var state = context.PushTransform(Matrix.CreateTranslation(x0, y + y0 - 1));
-                            context.DrawGeometry(brush, pen, pointGeometry);
+                            DrawEnvelopePoint(context, new Point(x0, y + y0 - 1), phoneme.HasPreutterDelta, pen);
                         }
-                        brush = phoneme.HasAttackTimeDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                        brush = phoneme.HasAttackTimeDelta ? ThemeManager.AccentBrush3 : ThemeManager.AccentBrush3Semi;
                         if (thinner.ShouldDraw(1, x1, y1, brush, pen)) {
                             FlushNarrow();
-                            using var state = context.PushTransform(Matrix.CreateTranslation(point1));
-                            context.DrawGeometry(brush, pen, pointGeometry);
+                            DrawEnvelopePoint(context, point1, phoneme.HasAttackTimeDelta, pen);
                         }
-                        brush = phoneme.HasReleaseTimeDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                        brush = phoneme.HasReleaseTimeDelta ? ThemeManager.AccentBrush3 : ThemeManager.AccentBrush3Semi;
                         if (thinner.ShouldDraw(2, x3, y3, brush, pen)) {
                             FlushNarrow();
-                            using var state = context.PushTransform(Matrix.CreateTranslation(point3));
-                            context.DrawGeometry(brush, pen, pointGeometry);
+                            DrawEnvelopePoint(context, point3, phoneme.HasReleaseTimeDelta, pen);
                         }
                         if (i + 1 < phonemes.Length && phonemes[i + 1].Adjacent) {
-                            brush = phonemes[i + 1].HasOverlapDelta ? pen!.Brush : ThemeManager.BackgroundBrush;
+                            brush = phonemes[i + 1].HasOverlapDelta ? ThemeManager.AccentBrush3 : ThemeManager.AccentBrush3Semi;
                             if (thinner.ShouldDraw(3, x4, y4, brush, pen)) {
                                 FlushNarrow();
-                                using var state = context.PushTransform(Matrix.CreateTranslation(x4, y + y4 - 1));
-                                context.DrawGeometry(brush, pen, pointGeometry);
+                                DrawEnvelopePoint(context, new Point(x4, y + y4 - 1), phonemes[i + 1].HasOverlapDelta, pen);
                             }
                         }
                     }
