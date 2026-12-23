@@ -100,16 +100,75 @@ namespace OpenUtau.App.Views {
             viewModel.AddTimeSigChangeCmd = ReactiveCommand.Create<int>(bar => AddTimeSigChange(bar));
             viewModel.DelTimeSigChangeCmd = ReactiveCommand.Create<int>(bar => DelTimeSigChange(bar));
 
+            var lastIsPlaying = false;
+            var lastShowHighlight = true;
+            void PlaybackTick() {
+                PlaybackManager.Inst.UpdatePlayPos();
+                var pvm = viewModel.PlaybackViewModel;
+                var isPlaying = pvm.IsPlaying;
+                if (isPlaying != lastIsPlaying) {
+                    lastIsPlaying = isPlaying;
+                    pvm.RaisePropertyChanged(nameof(pvm.IsPlaying));
+                }
+                var showHighlight = pvm.ShowPlayPosHighlight;
+                if (showHighlight != lastShowHighlight) {
+                    lastShowHighlight = showHighlight;
+                    pvm.RaisePropertyChanged(nameof(pvm.ShowPlayPosHighlight));
+                }
+            }
+            int frameLoopId = 0;
+            bool frameLoopRunning = false;
+            long lastFrameWall = 0;
+            void StartFrameLoop() {
+                int id = ++frameLoopId;
+                frameLoopRunning = true;
+                lastFrameWall = Environment.TickCount64;
+                var lastFrame = TimeSpan.Zero;
+                var lastTick = TimeSpan.Zero;
+                double frameDelta = 16;
+                Action<TimeSpan>? callback = null;
+                callback = now => {
+                    if (id != frameLoopId) {
+                        return;
+                    }
+                    lastFrameWall = Environment.TickCount64;
+                    double delta = (now - lastFrame).TotalMilliseconds;
+                    lastFrame = now;
+                    if (delta > 0 && delta < 100) {
+                        frameDelta = delta;
+                    }
+                    double interval = 1000.0 / Math.Clamp(Preferences.Default.PlaybackUpdateRate, 30, 360);
+                    if ((now - lastTick).TotalMilliseconds + frameDelta * 0.5 >= interval) {
+                        lastTick = now;
+                        PlaybackTick();
+                    }
+                    if (PlaybackClock.IsActive) {
+                        RequestAnimationFrame(callback!);
+                    } else {
+                        PlaybackTick();
+                        frameLoopRunning = false;
+                    }
+                };
+                RequestAnimationFrame(callback);
+            }
             timer = new DispatcherTimer(
                 TimeSpan.FromMilliseconds(15),
                 DispatcherPriority.Normal,
                 (sender, args) => {
-                    PlaybackManager.Inst.UpdatePlayPos();
-                    var pvm = viewModel.PlaybackViewModel;
-                    pvm.RaisePropertyChanged(nameof(pvm.IsPlaying));
-                    pvm.RaisePropertyChanged(nameof(pvm.ShowPlayPosHighlight));
+                    if (frameLoopRunning && Environment.TickCount64 - lastFrameWall < 100) {
+                        return;
+                    }
+                    PlaybackTick();
+                    if (PlaybackClock.IsActive) {
+                        if (!frameLoopRunning || Environment.TickCount64 - lastFrameWall > 1000) {
+                            StartFrameLoop();
+                        }
+                    } else {
+                        frameLoopRunning = false;
+                    }
                 });
             timer.Start();
+            Loaded += (_, _) => LowPerformance.StripShadows(this);
 
             notificationManager = new WindowNotificationManager(this) {
                 Position = NotificationPosition.BottomCenter,

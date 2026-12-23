@@ -71,6 +71,7 @@ namespace OpenUtau.App.Controls {
 
         public PianoRoll(PianoRollViewModel model) {
             InitializeComponent();
+            Loaded += (_, _) => LowPerformance.StripShadows(this);
             DataContext = ViewModel = model;
             var smoothViewport = new SmoothViewport(this);
             hScroll = smoothViewport.Scroll(HScrollBar);
