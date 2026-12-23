@@ -27,7 +27,6 @@ namespace OpenUtau.App.ViewModels {
     public partial class TrackHeaderViewModel : ViewModelBase, IActivatableViewModel, ICmdSubscriber, IDisposable {
         public IReadOnlyList<MenuItemViewModel>? SingerMenuItems { get; set; }
         [Reactive] public partial string SingerSearch { get; set; } = string.Empty;
-        [Reactive] public partial int SelectedTracksCount { get; set; }
         bool HasSinger => Singer is { } current && (current.Found || !string.IsNullOrEmpty(current.Name));
         readonly MenuItemViewModel singerSearchMenuItem;
         MenuItemViewModel? singerSearchSeparator;
@@ -62,23 +61,7 @@ namespace OpenUtau.App.ViewModels {
         }
         public string Phonemizer => CurrentPhonemizerFactory?.ToString() ?? string.Empty;
         public string PhonemizerTag => CurrentPhonemizerFactory?.tag ?? string.Empty;
-        public Core.Render.IRenderer? Renderer {
-            get {
-                var td = CurrentTrack;
-                if (td == null) {
-                    return null;
-                }
-                var singer = Singer;
-                if (singer == null || !singer.Found || !singer.Loaded) {
-                    return Preferences.Default.PlaySineWhenNoSinger ? Core.Render.SineRenderer.Instance : null;
-                }
-                string? name = td.RendererSettings.Renderer;
-                if (string.IsNullOrEmpty(name)) {
-                    name = Core.Render.Renderers.GetDefaultRenderer(singer.SingerType);
-                }
-                return Core.Render.Renderers.GetOrCreate(name);
-            }
-        }
+        public Core.Render.IRenderer? Renderer => CurrentTrack is { } td ? GetRenderer(td) : null;
         public ReactiveCommand<USinger, RxVoid> SelectSingerCommand { get; }
         public IReadOnlyList<MenuItemViewModel>? PhonemizerMenuItems { get; set; }
         public ReactiveCommand<PhonemizerFactory, RxVoid> SelectPhonemizerCommand { get; }
@@ -124,11 +107,15 @@ namespace OpenUtau.App.ViewModels {
             avatarBlender = new LipSyncBlender(avatarLock, bmp => Avatar = bmp);
             singerSearchMenuItem = BuildSingerSearchMenuItem();
             SelectSingerCommand = ReactiveCommand.Create<USinger>(singer => {
-                var td = CurrentTrack;
-                if (td != null && Singer != singer) {
+                var targetTracks = GetBatchTargetTracks()
+                    .Where(td => GetSinger(td) != singer)
+                    .ToList();
+                if (targetTracks.Count > 0) {
                     DocManager.Inst.StartUndoGroup("command.track.singer");
-                    ApplySingerToTrack(td, singer);
-                    DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(td.TrackNo, true));
+                    foreach (var td in targetTracks) {
+                        ApplySingerToTrack(td, singer);
+                        DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(td.TrackNo, true));
+                    }
                     DocManager.Inst.EndUndoGroup();
                     UpdateRecentSingers(singer);
                     Preferences.Save();
@@ -140,16 +127,20 @@ namespace OpenUtau.App.ViewModels {
                 RefreshAvatar();
             });
             SelectPhonemizerCommand = ReactiveCommand.Create<PhonemizerFactory>(factory => {
-                var td = CurrentTrack;
-                if (td != null && CurrentPhonemizerFactory?.Id != factory.Id) {
+                var targetTracks = GetBatchTargetTracks()
+                    .Where(td => GetPhonemizerFactory(td)?.Id != factory.Id)
+                    .ToList();
+                if (targetTracks.Count > 0) {
+                    var name = factory.Id;
                     DocManager.Inst.StartUndoGroup("command.track.setting");
                     Log.Information($"Loading Phonemizer: {factory}");
-                    DocManager.Inst.ExecuteCmd(new TrackChangePhonemizerCommand(trackId, factory.Id));
-                    DocManager.Inst.EndUndoGroup();
-                    var name = factory.Id;
-                    if (!string.IsNullOrEmpty(Singer?.Id)) {
-                        Preferences.Default.SingerPhonemizers[Singer.Id] = name;
+                    foreach (var td in targetTracks) {
+                        DocManager.Inst.ExecuteCmd(new TrackChangePhonemizerCommand(td.Id, name));
+                        if (GetSinger(td) is { } trackSinger && !string.IsNullOrEmpty(trackSinger.Id)) {
+                            Preferences.Default.SingerPhonemizers[trackSinger.Id] = name;
+                        }
                     }
+                    DocManager.Inst.EndUndoGroup();
                     Preferences.Default.RecentPhonemizers.Remove(name);
                     Preferences.Default.RecentPhonemizers.Insert(0, name);
                     while (Preferences.Default.RecentPhonemizers.Count > 8) {
@@ -337,8 +328,59 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
+        static USinger? GetSinger(TrackDoc td) =>
+            string.IsNullOrEmpty(td.SingerId) ? null : SingerManager.Inst.GetSinger(td.SingerId) ?? USinger.CreateMissing(td.SingerId);
+
+        static PhonemizerFactory? GetPhonemizerFactory(TrackDoc td) =>
+            (td.PhonemizerName is { } name ? PhonemizerFactory.Get(name) : null) ?? PhonemizerFactory.Get(typeof(DefaultPhonemizer));
+
+        static Core.Render.IRenderer? GetRenderer(TrackDoc td) {
+            var singer = GetSinger(td);
+            if (singer == null || !singer.Found || !singer.Loaded) {
+                return Preferences.Default.PlaySineWhenNoSinger ? Core.Render.SineRenderer.Instance : null;
+            }
+            string? name = td.RendererSettings.Renderer;
+            if (string.IsNullOrEmpty(name)) {
+                name = Core.Render.Renderers.GetDefaultRenderer(singer.SingerType);
+            }
+            return Core.Render.Renderers.GetOrCreate(name);
+        }
+
+        private List<TrackDoc> GetBatchTargetTracks() {
+            var selected = ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+                ?.MainWindow?.DataContext as MainWindowViewModel)?.TracksViewModel.SelectedTrackIds;
+            if (selected != null && selected.Count > 1 && selected.Contains(trackId)) {
+                return DocManager.Inst.ProjectDoc.Tracks.Where(td => selected.Contains(td.Id)).ToList();
+            }
+            return CurrentTrack is { } current ? new List<TrackDoc> { current } : new List<TrackDoc>();
+        }
+
+        private void AddBatchTargetHeader(List<MenuItemViewModel> items) {
+            int count = GetBatchTargetTracks().Count;
+            if (count <= 1) {
+                return;
+            }
+            items.Add(new MenuItemViewModel() {
+                Header = $"Apply to {count} selected tracks",
+                HeaderObj = $"Apply to {count} selected tracks",
+                IsEnabled = false,
+                Height = 20
+            });
+            items.Add(new MenuItemViewModel { Header = "-", HeaderObj = "-", Height = 1 });
+        }
+
+        private void CopySingerToTrack(TrackDoc targetTrack, string? singerId) {
+            var singer = string.IsNullOrEmpty(singerId) ? null : SingerManager.Inst.GetSinger(singerId);
+            if (singer == null && !string.IsNullOrEmpty(singerId)) {
+                DocManager.Inst.ExecuteCmd(new TrackChangeSingerCommand(targetTrack.Id, singerId));
+                DocManager.Inst.ExecuteCmd(new TrackChangeRenderSettingCommand(targetTrack.Id, RenderSettingsDoc.Empty));
+                return;
+            }
+            ApplySingerToTrack(targetTrack, singer);
+        }
+
         private void ApplySingerToTrack(TrackDoc targetTrack, USinger? singer) {
-            var prevRenderer = Renderer;
+            var prevRenderer = GetRenderer(targetTrack);
             if (singer is USinger selectedSinger) {
                 Log.Information($"Loading Singer: {selectedSinger.Name}");
                 DocManager.Inst.ExecuteCmd(new TrackChangeSingerCommand(targetTrack.Id, selectedSinger));
@@ -400,6 +442,7 @@ namespace OpenUtau.App.ViewModels {
 
         public void RefreshPhonemizers() {
             var items = new List<MenuItemViewModel>();
+            AddBatchTargetHeader(items);
             //Singer default
             var singer = Singer;
             if (singer != null && singer.Found) {
@@ -664,15 +707,7 @@ namespace OpenUtau.App.ViewModels {
             singerSearchSeparator = new MenuItemViewModel { Header = "-", HeaderObj = "-", Height = 1 };
             items.Add(singerSearchSeparator);
 
-            if (SelectedTracksCount > 1) {
-                items.Add(new MenuItemViewModel() {
-                    Header = $"Apply to {SelectedTracksCount} selected tracks",
-                    HeaderObj = $"Apply to {SelectedTracksCount} selected tracks",
-                    IsEnabled = false,
-                    Height = 20
-                });
-                items.Add(new MenuItemViewModel { Header = "-", HeaderObj = "-", Height = 1 });
-            }
+            AddBatchTargetHeader(items);
 
             if (SingerManager.Inst.Singers.Count > 0) {
                 var recent = Preferences.Default.RecentSingers
@@ -1017,6 +1052,57 @@ namespace OpenUtau.App.ViewModels {
                 TrackName = source.TrackName + "_copy",
                 Solo = false,
             };
+        }
+
+        public void StandardizeSettings() {
+            if (CurrentTrack is not { } source) {
+                return;
+            }
+            var targetTracks = GetBatchTargetTracks();
+            if (targetTracks.Count <= 1) {
+                targetTracks = DocManager.Inst.ProjectDoc.Tracks.ToList();
+            }
+            DocManager.Inst.StartUndoGroup("command.track.setting");
+            foreach (var target in targetTracks) {
+                if (target.Id == source.Id) {
+                    continue;
+                }
+                if (target.SingerId != source.SingerId) {
+                    CopySingerToTrack(target, source.SingerId);
+                }
+                DocManager.Inst.ExecuteCmd(new TrackChangePhonemizerCommand(target.Id, source.PhonemizerName));
+                DocManager.Inst.ExecuteCmd(new TrackChangeRenderSettingCommand(target.Id, source.RendererSettings));
+                DocManager.Inst.ExecuteCmd(new SetTracksMuteSoloCommand(new Dictionary<Guid, bool> { [target.Id] = source.Mute }, null));
+                DocManager.Inst.ExecuteCmd(new SetTrackVolumeCommand(target.Id, source.Volume));
+                DocManager.Inst.ExecuteCmd(new SetTrackPanCommand(target.Id, source.Pan));
+                DocManager.Inst.ExecuteCmd(new ChangeTrackColorCommand(target.Id, source.TrackColor));
+                DocManager.Inst.ExecuteCmd(new ConfigureExpressionsCommand(
+                    DocManager.Inst.ProjectDoc.Expressions.Select(e => e.Value).ToArray(), target.Id, source.TrackExpressions.ToArray()));
+            }
+            DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
+            DocManager.Inst.EndUndoGroup();
+            MessageBus.Current.SendMessage(new TracksRefreshEvent());
+            MessageBus.Current.SendMessage(new PianorollRefreshEvent("Part"));
+            MessageBus.Current.SendMessage(new PianorollRefreshEvent("TrackColor"));
+        }
+
+        public void RotateSelectedTrackSingers() {
+            var targetTracks = GetBatchTargetTracks();
+            if (targetTracks.Count <= 1) {
+                targetTracks = DocManager.Inst.ProjectDoc.Tracks.ToList();
+            }
+            if (targetTracks.Count <= 1) {
+                return;
+            }
+            var singers = targetTracks.Select(td => td.SingerId).ToList();
+            DocManager.Inst.StartUndoGroup("command.track.singer");
+            for (int i = 0; i < targetTracks.Count; i++) {
+                CopySingerToTrack(targetTracks[i], singers[(i + 1) % singers.Count]);
+            }
+            DocManager.Inst.ExecuteCmd(new VoiceColorRemappingNotification(-1, true));
+            DocManager.Inst.EndUndoGroup();
+            MessageBus.Current.SendMessage(new TracksRefreshEvent());
+            MessageBus.Current.SendMessage(new PianorollRefreshEvent("Part"));
         }
 
         public void VoiceColorRemapping() {

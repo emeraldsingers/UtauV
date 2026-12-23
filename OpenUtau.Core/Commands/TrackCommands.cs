@@ -160,20 +160,21 @@ namespace OpenUtau.Core {
     }
 
     public class TrackChangeSingerCommand : TrackCommand {
-        readonly USinger? newSinger;
+        readonly string? singerId;
         public TrackChangeSingerCommand(UProject project, UTrack track, USinger newSinger) {
             this.project = project;
             this.track = track;
             TrackId = track.Id;
-            this.newSinger = newSinger;
+            singerId = newSinger?.Id;
         }
-        public TrackChangeSingerCommand(Guid trackId, USinger? newSinger) {
+        public TrackChangeSingerCommand(Guid trackId, USinger? newSinger) : this(trackId, newSinger?.Id) {
+        }
+        public TrackChangeSingerCommand(Guid trackId, string? singerId) {
             TrackId = trackId;
-            this.newSinger = newSinger;
+            this.singerId = singerId;
         }
         public override string ToString() => "Change singer";
         public override ProjectDoc Reduce(ProjectDoc doc) {
-            string? singerId = newSinger?.Id;
             return ProjectDocReducers.UpdateTrack(doc, TrackId, t => t.SingerId == singerId ? t : t with { SingerId = singerId });
         }
     }
