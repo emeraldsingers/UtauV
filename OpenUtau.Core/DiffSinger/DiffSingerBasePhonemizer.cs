@@ -58,6 +58,7 @@ namespace OpenUtau.Core.DiffSinger
             ResetSingerResources();
             this.singer = singer;
             rootPath = Path.Combine(singer.Location, "dsdur");
+            YamlWatcher.RefreshPhonemizersOnChange(singer.Location, "dsdur");
             //Load Config
             var configPath = Path.Join(rootPath, "dsconfig.yaml");
             try {

@@ -756,6 +756,8 @@ bool isSlurNote = i < notes.Length && IsSyllableVowelExtensionNote(notes[i]);
                 }
 
                 if (string.IsNullOrEmpty(YamlFileName)) {
+                    YamlWatcher.RefreshPhonemizersOnChange(PluginDir, string.Empty);
+                    YamlWatcher.RefreshPhonemizersOnChange(singer.Location, string.Empty);
                     if (backupVowels != null) this.vowels = backupVowels;
                     else this.vowels = GetVowels();
 
@@ -784,6 +786,8 @@ bool isSlurNote = i < notes.Length && IsSyllableVowelExtensionNote(notes[i]);
 
                 // Local helper function to update and backup YAML files safely
                 CheckAndUpdateYamls(globalFile, singerFile);
+                YamlWatcher.RefreshPhonemizersOnChange(PluginDir, YamlFileName);
+                YamlWatcher.RefreshPhonemizersOnChange(singer.Location, YamlFileName);
 
                 // add to parsing list (Global first, Singer second)
                 var filesToParse = new List<string>();
