@@ -216,6 +216,7 @@ namespace OpenUtau.App.Controls {
                 double x3 = Math.Round(viewModel.TickToneToPoint(leftTick, 0).X);
                 double x4 = Math.Round(viewModel.TickToneToPoint(rightTick, 0).X);
                 context.DrawLine(lPen3, new Point(x3, defaultHeight), new Point(x4, defaultHeight));
+                DrawOtherPartCurves(context, viewModel, partDoc, descriptor, leftTick, rightTick, defaultHeight);
 
                 curveSelection.GetWholeCurveAndSelection(descriptor.Abbr, curveXs, curveYs, out List<int> xs, out List<int> ys);
                 if (!hasCurve) {
@@ -550,6 +551,42 @@ namespace OpenUtau.App.Controls {
             new Pen(new SolidColorBrush(Color.FromArgb(200, color.R, color.G, color.B)), 2, DashStyle.Dash));
 
         static IPen DrivenPen => new Pen(ThemeManager.FinalPitchBrush, 1.5, new DashStyle(new double[] { 3, 2 }, 0), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+
+        private void DrawOtherPartCurves(DrawingContext context, NotesViewModel viewModel, VoicePartDoc partDoc,
+                ExpressionDescriptorDoc descriptor, double leftTick, double rightTick, double defaultHeight) {
+            double range = descriptor.Max - descriptor.Min;
+            var pen = new Pen(ThemeManager.NeutralAccentBrush, 2);
+            using var opacity = context.PushOpacity(NotesCanvas.OtherPartOpacity);
+            foreach (var other in viewModel.OtherPartsOnTrack) {
+                int offset = other.Position - partDoc.Position;
+                if (other.Duration + offset <= leftTick || rightTick <= offset ||
+                    other.FindCurve(descriptor.Abbr) is not { } curve || curve.Xs.IsDefaultOrEmpty) {
+                    continue;
+                }
+                var points = new Points();
+                int count = curve.Xs.Length;
+                for (int i = 0; i < count; i++) {
+                    if (i + 1 < count && curve.Xs[i + 1] + offset < leftTick) {
+                        continue;
+                    }
+                    if (i > 0 && curve.Xs[i - 1] + offset > rightTick) {
+                        break;
+                    }
+                    double x = viewModel.TickToneToPoint(curve.Xs[i] + offset, 0).X;
+                    double y = defaultHeight - Bounds.Height * (curve.Ys[i] - descriptor.DefaultValue) / range;
+                    if (i == 0) {
+                        points.Add(new Point(x, defaultHeight));
+                    }
+                    points.Add(new Point(x, y));
+                    if (i == count - 1) {
+                        points.Add(new Point(x, defaultHeight));
+                    }
+                }
+                if (points.Count >= 2) {
+                    context.DrawGeometry(null, pen, new PolylineGeometry(points, false));
+                }
+            }
+        }
 
         /// <summary>A masked curve's runs; nothing is drawn where it has no value.</summary>
         private void DrawMaskedCurve(DrawingContext context, NotesViewModel viewModel, VoicePartDoc voicePartDoc, ExpressionDescriptorDoc descriptor,

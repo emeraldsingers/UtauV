@@ -191,6 +191,21 @@ namespace OpenUtau.UiTest {
             return Color.FromUInt32((uint)Marshal.ReadInt32(buffer.Address, y * buffer.RowBytes + x * 4));
         }
 
+        static List<Color> PixelsOf(Window window, Control control) {
+            var origin = control.TranslatePoint(new Point(0, 0), window)!.Value;
+            using var frame = window.CaptureRenderedFrame();
+            using var buffer = frame!.Lock();
+            var pixels = new List<Color>();
+            int bottom = Math.Min(buffer.Size.Height, (int)(origin.Y + control.Bounds.Height));
+            int right = Math.Min(buffer.Size.Width, (int)(origin.X + control.Bounds.Width));
+            for (int y = Math.Max(0, (int)origin.Y); y < bottom; y++) {
+                for (int x = Math.Max(0, (int)origin.X); x < right; x++) {
+                    pixels.Add(Color.FromUInt32((uint)Marshal.ReadInt32(buffer.Address, y * buffer.RowBytes + x * 4)));
+                }
+            }
+            return pixels;
+        }
+
         static void Click(Window window, Point point) {
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
@@ -274,6 +289,29 @@ namespace OpenUtau.UiTest {
                 notesVm.ShowPhonemePanel = shown;
             }
         }, new[] { (0, new[] { 0, 960, 60, 960, 960, 62 }) });
+
+        [Fact]
+        public void ShowsTheCurvesOfTheOtherParts() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var (open, other) = (parts[0], parts[1]);
+            notesVm.TickOffset = notesVm.ClampTickOffset(other.Position - 480);
+            HeadlessUi.Flush();
+            var expressions = window.GetVisualDescendants().OfType<Control>()
+                .First(c => c.GetType().Name == "ExpressionCanvas" && c.IsEffectivelyVisible);
+            var before = PixelsOf(window, expressions);
+            var document = DocManager.Inst;
+            document.StartUndoGroup();
+            for (int x = 240; x < 960; x += 5) {
+                document.ExecuteCmd(new SetCurveCommand(other.Id, Core.Format.Ustx.DYN, x + 5, -120, x, -120));
+            }
+            document.EndUndoGroup();
+            document.ExecuteCmd(new ValidateProjectNotification());
+            HeadlessUi.Flush();
+            HeadlessUi.SaveScreenshot(window, "OtherPartCurves");
+            Assert.NotNull(LivePart(other.Id).FindCurve(Core.Format.Ustx.DYN));
+            Assert.Null(LivePart(open.Id).FindCurve(Core.Format.Ustx.DYN));
+            int changed = before.Zip(PixelsOf(window, expressions)).Count(x => x.First != x.Second);
+            Assert.True(changed > 200, $"Only {changed} pixels changed");
+        }, AdjacentParts);
 
         [Fact]
         public void ScrollsOverTheTrackAndShowsTheOtherParts() => WithPianoRoll((window, notesVm, canvas, parts) => {
