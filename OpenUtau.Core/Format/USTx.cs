@@ -264,7 +264,7 @@ namespace OpenUtau.Core.Format {
                 if (!string.IsNullOrEmpty(wave.relativePath)) {
                     wave.FilePath = Path.IsPathRooted(wave.relativePath)
                         ? wave.relativePath
-                        : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(filePath) ?? string.Empty, wave.relativePath));
+                        : Path.GetFullPath(PathResolver.Resolve(Path.GetDirectoryName(filePath) ?? string.Empty, wave.relativePath));
                 }
                 wave.fileDurationMs = Wave.GetDurationMs(wave.FilePath, wave.fileDurationMs);
                 project.parts.Add(wave);

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using OpenUtau.Classic;
 using OpenUtau.Core.Ustx;
+using OpenUtau.Core.Util;
 using Serilog;
 
 namespace OpenUtau.Core.Coeiroink {
@@ -28,7 +29,7 @@ namespace OpenUtau.Core.Coeiroink {
         public override string Portrait => PortraitPath();
         public override float PortraitOpacity => voicebank.PortraitOpacity;
         public override int PortraitHeight => voicebank.PortraitHeight;
-        public override string Sample => voicebank.Sample == null ? SampleFromFolder() : Path.Combine(Location, voicebank.Sample);
+        public override string Sample => voicebank.Sample == null ? SampleFromFolder() : PathResolver.Resolve(Location, voicebank.Sample);
         public override string DefaultPhonemizer => voicebank.DefaultPhonemizer;
         public override Encoding TextFileEncoding => voicebank.TextFileEncoding;
         public override IList<USubbank> Subbanks => subbanks;
@@ -118,14 +119,14 @@ namespace OpenUtau.Core.Coeiroink {
 
         string AvatarPath() {
             if (voicebank.Image != null) {
-                return Path.Combine(Location, voicebank.Image);
+                return PathResolver.Resolve(Location, voicebank.Image);
             }
             return config?.Styles.FirstOrDefault(s => File.Exists(s.Icon))?.Icon;
         }
 
         string PortraitPath() {
             if (voicebank.Portrait != null) {
-                return Path.Combine(Location, voicebank.Portrait);
+                return PathResolver.Resolve(Location, voicebank.Portrait);
             }
             var path = Path.Combine(Location, "portrait.png");
             return File.Exists(path) ? path : null;

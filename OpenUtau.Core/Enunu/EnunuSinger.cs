@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using K4os.Hash.xxHash;
 using OpenUtau.Classic;
 using OpenUtau.Core.Ustx;
+using OpenUtau.Core.Util;
 using Serilog;
 
 namespace OpenUtau.Core.Enunu {
@@ -25,12 +26,12 @@ namespace OpenUtau.Core.Enunu {
         public override string Version => voicebank.Version;
         public override string OtherInfo => voicebank.OtherInfo;
         public override IList<string> Errors => errors;
-        public override string Avatar => voicebank.Image == null ? null : Path.Combine(Location, voicebank.Image);
+        public override string Avatar => voicebank.Image == null ? null : PathResolver.Resolve(Location, voicebank.Image);
         public override byte[] AvatarData => avatarData;
-        public override string Portrait => voicebank.Portrait == null ? null : Path.Combine(Location, voicebank.Portrait);
+        public override string Portrait => voicebank.Portrait == null ? null : PathResolver.Resolve(Location, voicebank.Portrait);
         public override float PortraitOpacity => voicebank.PortraitOpacity;
         public override int PortraitHeight => voicebank.PortraitHeight;
-        public override string Sample => voicebank.Sample == null ? null : Path.Combine(Location, voicebank.Sample);
+        public override string Sample => voicebank.Sample == null ? null : PathResolver.Resolve(Location, voicebank.Sample);
         public override string DefaultPhonemizer => voicebank.DefaultPhonemizer;
         public override Encoding TextFileEncoding => voicebank.TextFileEncoding;
         public override IList<USubbank> Subbanks => subbanks;

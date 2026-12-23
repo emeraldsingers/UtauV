@@ -23,12 +23,12 @@ namespace OpenUtau.Core.Neutrino {
         public override string Version => singerVersion;
         public override string OtherInfo => voicebank.OtherInfo;
         public override IList<string> Errors => errors;
-        public override string Avatar => voicebank.Image == null ? null : Path.Combine(Location, voicebank.Image);
+        public override string Avatar => voicebank.Image == null ? null : PathResolver.Resolve(Location, voicebank.Image);
         public override byte[] AvatarData => avatarData;
-        public override string Portrait => voicebank.Portrait == null ? null : Path.Combine(Location, voicebank.Portrait);
+        public override string Portrait => voicebank.Portrait == null ? null : PathResolver.Resolve(Location, voicebank.Portrait);
         public override float PortraitOpacity => voicebank.PortraitOpacity;
         public override int PortraitHeight => voicebank.PortraitHeight;
-        public override string Sample => voicebank.Sample == null ? null : Path.Combine(Location, voicebank.Sample);
+        public override string Sample => voicebank.Sample == null ? null : PathResolver.Resolve(Location, voicebank.Sample);
         public override string DefaultPhonemizer => voicebank.DefaultPhonemizer;
         public override Encoding TextFileEncoding => voicebank.TextFileEncoding;
         public override IList<USubbank> Subbanks => subbanks;

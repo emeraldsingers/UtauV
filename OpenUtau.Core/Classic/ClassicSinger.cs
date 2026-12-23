@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using OpenUtau.Core.Ustx;
+using OpenUtau.Core.Util;
 using Serilog;
 using WanaKanaNet;
 
@@ -25,15 +26,15 @@ namespace OpenUtau.Classic {
         public override string Version => voicebank.Version;
         public override string OtherInfo => voicebank.OtherInfo;
         public override IList<string> Errors => data.errors;
-        public override string Avatar => voicebank.Image == null ? null : Path.Combine(Location, voicebank.Image);
+        public override string Avatar => voicebank.Image == null ? null : PathResolver.Resolve(Location, voicebank.Image);
         public override byte[] AvatarData => avatarData;
-        public override string Portrait => voicebank.Portrait == null ? null : Path.Combine(Location, voicebank.Portrait);
+        public override string Portrait => voicebank.Portrait == null ? null : PathResolver.Resolve(Location, voicebank.Portrait);
         public override float PortraitOpacity => voicebank.PortraitOpacity;
         public override int PortraitHeight => voicebank.PortraitHeight;
         public override IReadOnlyDictionary<string, string> LipSyncPortraits => voicebank.LipSyncPortraits;
         public override IReadOnlyDictionary<string, string> LipSyncAvatars => voicebank.LipSyncImages;
         public override string DefaultPhonemizer => voicebank.DefaultPhonemizer;
-        public override string Sample => voicebank.Sample == null ? null : Path.Combine(Location, voicebank.Sample);
+        public override string Sample => voicebank.Sample == null ? null : PathResolver.Resolve(Location, voicebank.Sample);
         public override Encoding TextFileEncoding => voicebank.TextFileEncoding;
         public override IList<USubbank> Subbanks => data.subbanks;
         public override IList<UOto> Otos => data.otos;
@@ -289,7 +290,7 @@ namespace OpenUtau.Classic {
 
         public override byte[] LoadLipSyncPortrait(string vowel) {
             if (vowel != null && voicebank.LipSyncPortraits.TryGetValue(vowel, out var rel) && !string.IsNullOrEmpty(rel)) {
-                var path = Path.Combine(Location, rel);
+                var path = PathResolver.Resolve(Location, rel);
                 return File.Exists(path) ? File.ReadAllBytes(path) : null;
             }
             return null;
@@ -297,7 +298,7 @@ namespace OpenUtau.Classic {
 
         public override byte[] LoadLipSyncAvatar(string vowel) {
             if (vowel != null && voicebank.LipSyncImages.TryGetValue(vowel, out var rel) && !string.IsNullOrEmpty(rel)) {
-                var path = Path.Combine(Location, rel);
+                var path = PathResolver.Resolve(Location, rel);
                 return File.Exists(path) ? File.ReadAllBytes(path) : null;
             }
             return null;

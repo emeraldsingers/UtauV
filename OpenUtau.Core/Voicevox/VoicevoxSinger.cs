@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using OpenUtau.Classic;
 using OpenUtau.Core.Ustx;
+using OpenUtau.Core.Util;
 using Serilog;
 
 namespace OpenUtau.Core.Voicevox {
@@ -26,7 +27,7 @@ namespace OpenUtau.Core.Voicevox {
         public override string Avatar {
             get {
                 if (voicebank.Image != null) {
-                    return Path.Combine(Location, voicebank.Image);
+                    return PathResolver.Resolve(Location, voicebank.Image);
                 }
                 var icon = voicevoxConfig?.style_infos?.FirstOrDefault()?.icon;
                 if (!string.IsNullOrEmpty(icon)) {
@@ -40,7 +41,7 @@ namespace OpenUtau.Core.Voicevox {
         public override string Portrait {
             get {
                 if (voicebank.Portrait != null) {
-                    return Path.Combine(Location, voicebank.Portrait);
+                    return PathResolver.Resolve(Location, voicebank.Portrait);
                 }
                 var portrait = voicevoxConfig?.style_infos?.FirstOrDefault()?.portrait;
                 if (!string.IsNullOrEmpty(portrait)) {
@@ -52,7 +53,7 @@ namespace OpenUtau.Core.Voicevox {
         }
         public override float PortraitOpacity => voicebank.PortraitOpacity;
         public override int PortraitHeight => voicebank.PortraitHeight;
-        public override string Sample => voicebank.Sample == null ? null : Path.Combine(Location, voicebank.Sample);
+        public override string Sample => voicebank.Sample == null ? null : PathResolver.Resolve(Location, voicebank.Sample);
         public override string DefaultPhonemizer => voicebank.DefaultPhonemizer;
         public override Encoding TextFileEncoding => voicebank.TextFileEncoding;
         public override IList<USubbank> Subbanks => subbanks;
