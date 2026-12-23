@@ -416,7 +416,6 @@ namespace OpenUtau.Core {
                 // session this resume is reading from. It runs when playback stops.
                 return;
             }
-            playbackEndTick = endTick;
             AudioOutput.Stop();
             StartingToPlay = true;
             PlayingMaster = true;
