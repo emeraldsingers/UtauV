@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -12,6 +13,7 @@ using Avalonia.Threading;
 using Avalonia.Interactivity;
 using OpenUtau.App.Views;
 using OpenUtau.Colors;
+using OpenUtau.Core;
 using Serilog;
 
 namespace OpenUtau.App {
@@ -31,12 +33,33 @@ namespace OpenUtau.App {
 
         public override void OnFrameworkInitializationCompleted() {
             Log.Information("Framework initialization completed.");
+            RegisterUnhandledExceptionHandlers();
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) {
                 desktop.MainWindow = new SplashWindow();
             }
 
             base.OnFrameworkInitializationCompleted();
             UiFontManager.Apply();
+        }
+
+        internal static void RegisterUnhandledExceptionHandlers() {
+            TaskScheduler.UnobservedTaskException += (sender, args) => {
+                if (args.Exception.InnerExceptions.All(e => e is OperationCanceledException)) {
+                    Log.Debug("Unobserved task exception (cancellation).");
+                } else {
+                    Log.Error(args.Exception, "Unobserved task exception");
+                }
+                args.SetObserved();
+            };
+            Dispatcher.UIThread.UnhandledException += (sender, args) => {
+                Log.Error(args.Exception, "Unhandled UI exception");
+                args.Handled = true;
+                try {
+                    DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(args.Exception));
+                } catch (Exception e) {
+                    Log.Error(e, "Failed to report an unhandled UI exception");
+                }
+            };
         }
 
         public void InitializeCulture() {
