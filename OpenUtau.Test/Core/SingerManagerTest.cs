@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using OpenUtau.Core.Doc;
 using OpenUtau.Core.Execution;
@@ -7,9 +8,13 @@ using Xunit;
 
 namespace OpenUtau.Core {
     [Collection(RenderSingletonCollection.Name)]
-    public class SingerManagerTest {
+    public class SingerManagerTest : IDisposable {
         public SingerManagerTest() {
             ThreadGuard.SetUiThread(Thread.CurrentThread);
+        }
+
+        public void Dispose() {
+            ThreadGuard.SetUiThread(null);
         }
 
         class TestSinger : USinger {
