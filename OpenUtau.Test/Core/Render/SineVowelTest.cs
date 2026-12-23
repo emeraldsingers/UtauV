@@ -5,6 +5,7 @@ using OpenUtau.Core.Ustx;
 using Xunit;
 
 namespace OpenUtau.Core {
+    [Collection(RenderSingletonCollection.Name)]
     public class SineVowelTest {
         static UProject CreateProject(out UTrack track, out UVoicePart part) {
             var project = new UProject();
