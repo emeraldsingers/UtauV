@@ -66,5 +66,16 @@ namespace OpenUtau.Core {
                 playback.StopPlayback();
             }
         });
+
+        [Fact]
+        public void StopWhileStartingKeepsSilence() => WithProject(output => {
+            var playback = PlaybackManager.Inst;
+            Preferences.Default.PreRender = false;
+            for (int i = 0; i < 5; i++) {
+                playback.PlayOrPause();
+                playback.StopPlayback();
+                Assert.False(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 300), $"attempt {i} started after Stop");
+            }
+        });
     }
 }

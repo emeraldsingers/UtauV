@@ -486,7 +486,7 @@ namespace OpenUtau.Core {
                 RenderEngine engine = new RenderEngine(doc, startTick: tick, endTick: endTick, trackNo: trackNo);
                 var (mix, trackFaders) = await Task.Run(() =>
                     engine.RenderMixdownAsync(cts, wait: false, applyMixFx: true, planner: MixPlanner)).ConfigureAwait(false);
-                if (passCt.IsCancellationRequested) {
+                if (passCt.IsCancellationRequested || !StartingToPlay) {
                     return;
                 }
                 playbackMix = new PlaybackMix(mix, metronomeEngine);
