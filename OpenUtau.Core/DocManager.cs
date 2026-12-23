@@ -547,6 +547,16 @@ namespace OpenUtau.Core {
             Execution.AppSession.Current.Lanes.Ui.TryPost(() => ExecuteCmd(cmd));
         }
 
+        async Task SearchSingersAndPublishAsync() {
+            try {
+                await SingerManager.Inst.SearchAllSingersAsync().ConfigureAwait(false);
+                Post(new SingersChangedNotification(searched: true));
+            } catch (Exception e) {
+                Log.Error(e, "Failed to search singers.");
+                Post(new ErrorMessageNotification(e));
+            }
+        }
+
         public void ExecuteCmd(UCommand cmd) {
             if (CommandSink != null) {
                 CommandSink(cmd);
@@ -603,8 +613,14 @@ namespace OpenUtau.Core {
                     if (!ReferenceEquals(updated, ProjectDoc)) {
                         PublishReducedDoc(updated);
                     }
-                } else if (cmd is SingersChangedNotification) {
-                    SingerManager.Inst.SearchAllSingers();
+                } else if (cmd is SingersChangedNotification singersChanged) {
+                    if (!singersChanged.searched) {
+                        if (Volatile.Read(ref hasUiPoster)) {
+                            _ = SearchSingersAndPublishAsync();
+                            return;
+                        }
+                        SingerManager.Inst.SearchAllSingers();
+                    }
                     SingerManager.Inst.ReleaseSingersNotInUse(ProjectDoc);
                 } else if (cmd is PackagesChangedNotification) {
                     ReloadJsPhonemizers();

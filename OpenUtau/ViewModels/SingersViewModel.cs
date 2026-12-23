@@ -343,21 +343,24 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public void Refresh() {
+        public async void Refresh() {
             string singerId = string.Empty;
             if (Singer != null) {
                 singerId = Singer.Id;
             }
             DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(SingersDialog), true, "singer"));
-            SingerManager.Inst.SearchAllSingers();
-            this.RaisePropertyChanged(nameof(Singers));
-            if (!string.IsNullOrEmpty(singerId) && SingerManager.Inst.Singers.TryGetValue(singerId, out var singer)) {
-                Singer = singer;
-            } else {
-                Singer = Singers.FirstOrDefault();
+            try {
+                await SingerManager.Inst.SearchAllSingersAsync();
+                this.RaisePropertyChanged(nameof(Singers));
+                if (!string.IsNullOrEmpty(singerId) && SingerManager.Inst.Singers.TryGetValue(singerId, out var singer)) {
+                    Singer = singer;
+                } else {
+                    Singer = Singers.FirstOrDefault();
+                }
+                DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
+            } finally {
+                DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(SingersDialog), false, "singer"));
             }
-            DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
-            DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(SingersDialog), false, "singer"));
         }
 
         Bitmap? LoadAvatar(USinger singer) {

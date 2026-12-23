@@ -1933,8 +1933,8 @@ internal static bool IsValidPackageName(string id) {
         }
 
         async Task RefreshSingerListAsync() {
-            await Task.Run(() => SingerManager.Inst.SearchAllSingers());
-            DocManager.Inst.ExecuteCmd(new SingersChangedNotification());
+            await SingerManager.Inst.SearchAllSingersAsync();
+            DocManager.Inst.ExecuteCmd(new SingersChangedNotification(searched: true));
             DocManager.Inst.ExecuteCmd(new OtoChangedNotification(external: true));
         }
 

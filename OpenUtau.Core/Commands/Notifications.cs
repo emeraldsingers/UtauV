@@ -291,7 +291,10 @@ namespace OpenUtau.Core {
     }
 
     public class SingersChangedNotification : UNotification {
-        public SingersChangedNotification() { }
+        public readonly bool searched;
+        public SingersChangedNotification(bool searched = false) {
+            this.searched = searched;
+        }
         public override string ToString() => "Singers changed.";
     }
 

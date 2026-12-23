@@ -151,9 +151,14 @@ namespace OpenUtau.App.Views {
             Close();
         }
 
+        bool loading;
+
         protected override void OnClosed(EventArgs e) {
             base.OnClosed(e);
             DocManager.Inst.RemoveSubscriber(this);
+            if (loading) {
+                LoadingWindow.EndLoading();
+            }
             var playBack = PlaybackManager.Inst.AudioOutput;
             var playbackState = playBack.PlaybackState;
             if (playbackState == PlaybackState.Playing) {
@@ -625,7 +630,8 @@ namespace OpenUtau.App.Views {
 
         public void OnNext(UCommand cmd, bool isUndo) {
             if (cmd is LoadingNotification loadingNotif && loadingNotif.window == typeof(SingersDialog)) {
-                if (loadingNotif.startLoading) {
+                loading = loadingNotif.startLoading;
+                if (loading) {
                     LoadingWindow.BeginLoading(this);
                 } else {
                     LoadingWindow.EndLoading();

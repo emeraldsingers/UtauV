@@ -380,11 +380,14 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public void RefreshSingers() {
+        public async void RefreshSingers() {
             DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), true, "singer"));
-            SingerManager.Inst.SearchAllSingers();
-            DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
-            DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "singer"));
+            try {
+                await SingerManager.Inst.SearchAllSingersAsync();
+                DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
+            } finally {
+                DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "singer"));
+            }
         }
 
         // Subscribed only while the flyout is open, so the grid follows singer rescans and installs.

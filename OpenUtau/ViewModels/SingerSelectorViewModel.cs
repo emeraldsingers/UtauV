@@ -142,10 +142,10 @@ namespace OpenUtau.App.ViewModels {
             RebuildGroups(currentSinger?.Id, currentSinger?.SingerType);
         }
 
-        public void RefreshSingers() {
+        public async void RefreshSingers() {
             var singerId = SelectedSinger?.Id;
             var singerType = SelectedEngine?.Type;
-            SingerManager.Inst.SearchAllSingers();
+            await SingerManager.Inst.SearchAllSingersAsync();
             RebuildGroups(singerId, singerType);
         }
 

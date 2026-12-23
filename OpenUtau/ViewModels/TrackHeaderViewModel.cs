@@ -697,9 +697,10 @@ namespace OpenUtau.App.ViewModels {
                 groupedSingerItems.Clear();
                 teamMenuItems.Clear();
                 groupMenuItems.Clear();
-                var keys = SingerManager.Inst.SingerGroups.Keys.OrderBy(k => k);
+                var singerGroups = SingerManager.Inst.SingerGroups;
+                var keys = singerGroups.Keys.OrderBy(k => k);
                 foreach (var key in keys) {
-                    var singers = SingerManager.Inst.SingerGroups[key];
+                    var singers = singerGroups[key];
                     var directSingerItems = singers
                         .Where(singer => string.IsNullOrWhiteSpace(singer.Team))
                         .Select(CreateSingerMenuItem).ToArray();
@@ -832,11 +833,14 @@ namespace OpenUtau.App.ViewModels {
             }
             items.Add(new MenuItemViewModel() {
                 Header = ThemeManager.GetString("singers.refresh"),
-                Command = ReactiveCommand.Create(() => {
+                Command = ReactiveCommand.CreateFromTask(async () => {
                     DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), true, "singer"));
-                    SingerManager.Inst.SearchAllSingers();
-                    DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
-                    DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "singer"));
+                    try {
+                        await SingerManager.Inst.SearchAllSingersAsync();
+                        DocManager.Inst.ExecuteCmd(new SingersRefreshedNotification());
+                    } finally {
+                        DocManager.Inst.ExecuteCmd(new LoadingNotification(typeof(MainWindow), false, "singer"));
+                    }
                 })
             });
 

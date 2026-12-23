@@ -22,13 +22,22 @@ namespace OpenUtau.Core {
 
         private HashSet<USinger> singersUsed = new HashSet<USinger>(ReferenceEqualityComparer.Instance);
         private readonly object singersUsedLock = new object();
+        private readonly object scanLock = new object();
         private readonly ConditionalWeakTable<USinger, USinger> replacements = new ConditionalWeakTable<USinger, USinger>();
 
         public void Initialize() {
             SearchAllSingers();
         }
 
+        public Task SearchAllSingersAsync() => Task.Run(SearchAllSingers);
+
         public void SearchAllSingers() {
+            lock (scanLock) {
+                SearchAllSingersLocked();
+            }
+        }
+
+        void SearchAllSingersLocked() {
             Log.Information("Searching singers.");
             Directory.CreateDirectory(PathManager.Inst.SingersPath);
             var stopWatch = Stopwatch.StartNew();
@@ -127,8 +136,7 @@ Singers = merged;
                 string.IsNullOrEmpty(existing.Fingerprint) || string.IsNullOrEmpty(candidate.Fingerprint)) {
                 return;
             }
-            replacements.Remove(existing);
-            replacements.Add(existing, candidate);
+            replacements.AddOrUpdate(existing, candidate);
         }
 
         public bool IsOutdated(USinger singer) {
@@ -143,10 +151,7 @@ Singers = merged;
         public USinger GetSinger(string name) {
             Log.Debug("Attach singer to track: {Name}", name);
             name = name.Replace("%VOICE%", "");
-            if (Singers.ContainsKey(name)) {
-                return Singers[name];
-            }
-            return null;
+            return Singers.TryGetValue(name, out var singer) ? singer : null;
         }
 
         public void ScheduleReload(USinger singer) {
