@@ -320,6 +320,39 @@ namespace OpenUtau.UiTest {
         });
 
         [Fact]
+        public void ShiftOnThePianoKeysSelectsNotesByPitch() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var notes = parts[0].Notes;
+            var keyboard = window.GetVisualDescendants().OfType<Control>()
+                .Single(c => c.GetType().Name == "TrackBackground" && Grid.GetColumn(c) == 0);
+            Point Key(int tone) => keyboard.TranslatePoint(
+                new Point(keyboard.Bounds.Width / 2, notesVm.TickToneToPoint(0, tone).Y + notesVm.TrackHeight / 2), window)!.Value;
+            void Press(int[] tones, RawInputModifiers modifiers) {
+                window.MouseDown(Key(tones[0]), MouseButton.Left, modifiers);
+                foreach (int tone in tones.Skip(1)) {
+                    window.MouseMove(Key(tone), modifiers | RawInputModifiers.LeftMouseButton);
+                }
+                window.MouseUp(Key(tones.Last()), MouseButton.Left, modifiers);
+                HeadlessUi.Flush();
+            }
+            void AssertSelected(params int[] indexes) =>
+                Assert.Equal(indexes.Select(i => notes[i].Id), notesVm.Selection.ToDocList().Select(n => n.Id));
+
+            Press(new[] { 60 }, RawInputModifiers.Shift);
+            AssertSelected(0, 2);
+
+            notesVm.DeselectNotes();
+            Press(new[] { 60 }, RawInputModifiers.None);
+            AssertSelected();
+
+            Press(new[] { 60, 61, 62 }, RawInputModifiers.Shift);
+            AssertSelected(0, 1, 2);
+
+            notesVm.Selection.SelectIds(new[] { notes[0].Id, notes[1].Id });
+            Press(new[] { 60 }, RawInputModifiers.Shift);
+            AssertSelected(0);
+        }, new[] { (0, new[] { 0, 480, 60, 480, 480, 62, 960, 480, 60, 1440, 480, 64 }) });
+
+        [Fact]
         public void PitchPointBeforeThePartStartIsTheOpenParts() => WithPianoRoll((window, notesVm, canvas, parts) => {
             var (first, second) = (parts[0], parts[1]);
             DocManager.Inst.ExecuteCmd(new LoadPartNotification(second.Id, second.Position));

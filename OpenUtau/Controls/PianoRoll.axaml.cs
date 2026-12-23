@@ -40,6 +40,7 @@ namespace OpenUtau.App.Controls {
         private readonly KeyModifiers cmdKey =
             OS.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         private KeyboardPlayState? keyboardPlayState;
+        private Guid[] toneSelectionTargets = Array.Empty<Guid>();
         private NoteEditState? editState;
         private Point valueTipPointerPosition;
         private Control? lastNotesCanvas;    // Last known pointer position over the notes canvas, used by keyboard shortcuts
@@ -809,6 +810,11 @@ namespace OpenUtau.App.Controls {
                 return;
             }
             var element = (TrackBackground)sender;
+            if (args.KeyModifiers.HasFlag(KeyModifiers.Shift)) {
+                var notesVm = ViewModel.NotesViewModel;
+                toneSelectionTargets = notesVm.GetToneSelectionTargets();
+                notesVm.SelectNotesOnTone(notesVm.PointToTone(args.GetPosition(element)), toneSelectionTargets, true);
+            }
             keyboardPlayState = new KeyboardPlayState(element, ViewModel);
             keyboardPlayState.Begin(args.Pointer, args.GetPosition(element));
         }
@@ -817,6 +823,10 @@ namespace OpenUtau.App.Controls {
             if (keyboardPlayState != null) {
                 var element = (TrackBackground)sender;
                 keyboardPlayState.Update(args.Pointer, args.GetPosition(element));
+                if (args.KeyModifiers.HasFlag(KeyModifiers.Shift)) {
+                    var notesVm = ViewModel.NotesViewModel;
+                    notesVm.SelectNotesOnTone(notesVm.PointToTone(args.GetPosition(element)), toneSelectionTargets, false);
+                }
             }
         }
 
@@ -825,6 +835,7 @@ namespace OpenUtau.App.Controls {
                 var element = (TrackBackground)sender;
                 keyboardPlayState.End(args.Pointer, args.GetPosition(element));
                 keyboardPlayState = null;
+                toneSelectionTargets = Array.Empty<Guid>();
             }
         }
 

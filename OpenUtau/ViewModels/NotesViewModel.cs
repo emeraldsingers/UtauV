@@ -1043,6 +1043,28 @@ namespace OpenUtau.App.ViewModels {
             MessageBus.Current.SendMessage(new NotesSelectionEvent(Selection));
         }
 
+        public Guid[] GetToneSelectionTargets() {
+            if (Selection.Count > 1) {
+                return Selection.ToDocList().Select(note => note.Id).ToArray();
+            }
+            return CurrentPartDoc?.Notes.Select(note => note.Id).ToArray() ?? Array.Empty<Guid>();
+        }
+
+        public void SelectNotesOnTone(int tone, Guid[] targets, bool deselectExisting) {
+            var partDoc = CurrentPartDoc;
+            if (partDoc == null || targets.Length == 0) {
+                return;
+            }
+            var candidates = targets.ToHashSet();
+            var ids = partDoc.Notes
+                .Where(note => note.Tone == tone && candidates.Contains(note.Id))
+                .Select(note => note.Id)
+                .ToArray();
+            if (deselectExisting ? Selection.SelectIds(ids) : Selection.AddIds(ids)) {
+                MessageBus.Current.SendMessage(new NotesSelectionEvent(Selection));
+            }
+        }
+
         public void SelectNotesUntil(Guid noteId) {
             var partDoc = CurrentPartDoc;
             if (partDoc == null) {
