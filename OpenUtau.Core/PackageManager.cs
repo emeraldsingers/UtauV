@@ -1231,6 +1231,10 @@ static RegistryVersion[] ParseVoicebankVersions(JsonObject voicebankObj) {
             OudepMetadata? metadata = null;
             try {
                 var yamlPath = Path.Combine(dir, "oudep.yaml");
+                if (!File.Exists(yamlPath)) {
+                    Log.Warning("No oudep.yaml in {dir}", dir);
+                    return list;
+                }
                 using var reader = new StreamReader(yamlPath, Encoding.UTF8);
                 metadata = Core.Yaml.DefaultDeserializer.Deserialize<OudepMetadata>(reader) ?? new OudepMetadata();
                 if (string.IsNullOrEmpty(metadata.id)) {
@@ -1289,6 +1293,10 @@ static RegistryVersion[] ParseVoicebankVersions(JsonObject voicebankObj) {
                 var results = dirs.Select(dir => {
                     try {
                         var yamlPath = Path.Combine(dir, "oudep.yaml");
+                        if (!File.Exists(yamlPath)) {
+                            Log.Warning("No oudep.yaml in {dir}", dir);
+                            return null;
+                        }
                         using var reader = new StreamReader(yamlPath, Encoding.UTF8);
                         var metadata = Core.Yaml.DefaultDeserializer.Deserialize<OudepMetadata>(reader) ?? new OudepMetadata();
                         if (string.IsNullOrEmpty(metadata.id)) {
