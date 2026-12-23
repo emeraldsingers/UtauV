@@ -19,7 +19,12 @@ namespace OpenUtau.App.Views {
             ViewModel.OnClosing();
         }
 
+        public static bool CheckForUpdateEnabled { get; set; } = true;
+
         public static void CheckForUpdate(Action<Window> showDialog, Action closeApplication, TaskScheduler scheduler) {
+            if (!CheckForUpdateEnabled) {
+                return;
+            }
             Task.Run(async () => {
                 using var updater = await UpdaterViewModel.NewUpdaterAsync();
                 if (updater == null) {

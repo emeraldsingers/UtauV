@@ -35,3 +35,15 @@ jobs:
     - name: test
       run: dotnet test OpenUtau.Test
       timeout-minutes: 30
+
+    - name: ui test
+      run: dotnet run --project OpenUtau.UiTest/OpenUtau.UiTest.csproj
+      timeout-minutes: 15
+
+    - name: upload ui screenshots
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ui-screenshots-${{ matrix.os.arch }}
+        path: OpenUtau.UiTest/bin/**/ui-screenshots/
+        if-no-files-found: ignore

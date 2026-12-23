@@ -25,6 +25,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "OpenUtau", "OpenUtau\OpenUt
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "OpenUtau.Plugin.Builtin", "OpenUtau.Plugin.Builtin\OpenUtau.Plugin.Builtin.csproj", "{D24740E1-CC43-4226-A573-59C013FE50A2}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "OpenUtau.UiTest", "OpenUtau.UiTest\OpenUtau.UiTest.csproj", "{C0B3C2F1-6A0D-4E55-9C9B-5D1E2F7A8B34}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -35,6 +37,10 @@ Global
 		{7B351EB5-B83A-4938-99A0-45C2B2116DEF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7B351EB5-B83A-4938-99A0-45C2B2116DEF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7B351EB5-B83A-4938-99A0-45C2B2116DEF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C0B3C2F1-6A0D-4E55-9C9B-5D1E2F7A8B34}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C0B3C2F1-6A0D-4E55-9C9B-5D1E2F7A8B34}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C0B3C2F1-6A0D-4E55-9C9B-5D1E2F7A8B34}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C0B3C2F1-6A0D-4E55-9C9B-5D1E2F7A8B34}.Release|Any CPU.Build.0 = Release|Any CPU
 		{7793257C-054C-4935-A1EF-CAB345E9F6C5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{7793257C-054C-4935-A1EF-CAB345E9F6C5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7793257C-054C-4935-A1EF-CAB345E9F6C5}.Release|Any CPU.ActiveCfg = Release|Any CPU
