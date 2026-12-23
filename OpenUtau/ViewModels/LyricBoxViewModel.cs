@@ -1,9 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DynamicData.Binding;
 using OpenUtau.Core;
+using OpenUtau.Core.Doc;
 using OpenUtau.Core.Execution;
 using ReactiveUI;
 using ReactiveUI.Primitives;
@@ -11,6 +13,7 @@ using ReactiveUI.SourceGenerators;
 
 namespace OpenUtau.App.ViewModels {
     partial class LyricBoxViewModel : ViewModelBase {
+        static readonly Regex phoneticHintPattern = new Regex(@"\[(.*)\]");
         public class SuggestionItem {
             public string Alias { get; set; } = string.Empty;
             public string Source { get; set; } = string.Empty;
@@ -37,7 +40,7 @@ namespace OpenUtau.App.ViewModels {
                 .Subscribe(ss => Serilog.Log.Information(ss.Alias));
 
             isAliasBox = this.WhenAnyValue(x => x.NoteOrPhoneme)
-                .Select(v => v is LyricBoxPhoneme)
+                .Select(v => v is LyricBoxPhoneme || v is LyricBoxNotePhonemes)
                 .ToProperty(this, x => x.IsAliasBox);
         }
 
@@ -101,7 +104,9 @@ namespace OpenUtau.App.ViewModels {
             if (!doc.TryGetVoicePart(partId, out var partDoc)) {
                 return;
             }
-            if (NoteOrPhoneme is LyricBoxNote noteBox) {
+            if (NoteOrPhoneme is LyricBoxNotePhonemes notePhonemes) {
+                CommitNotePhonemes(partId, partDoc, notePhonemes, Text);
+            } else if (NoteOrPhoneme is LyricBoxNote noteBox) {
                 string? currentLyric = null;
                 for (int i = 0; i < partDoc.Notes.Length; i++) {
                     if (partDoc.Notes[i].Id == noteBox.NoteId) {
@@ -140,12 +145,75 @@ namespace OpenUtau.App.ViewModels {
                 DocManager.Inst.EndUndoGroup();
             }
         }
+
+        private static void CommitNotePhonemes(Guid partId, VoicePartDoc partDoc, LyricBoxNotePhonemes box, string text) {
+            var leading = partDoc.Notes.FirstOrDefault(n => n.Id == box.LeadingId);
+            if (leading == null) {
+                return;
+            }
+            string baseLyric = phoneticHintPattern.Replace(leading.Lyric, string.Empty).Trim();
+            var hintMatch = phoneticHintPattern.Match(leading.Lyric);
+            var hintTokens = hintMatch.Success
+                ? hintMatch.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                : Array.Empty<string>();
+            var fullTokens = (hintTokens.Length > 0 ? hintTokens : box.GroupTexts.AsEnumerable()).ToList();
+            string[] tokens = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            int editedCount = box.Indices.Count;
+            var removed = new List<int>();
+            for (int i = 0; i < editedCount; i++) {
+                int pos = box.Indices[i];
+                if (pos >= fullTokens.Count) {
+                    continue;
+                }
+                if (i < tokens.Length) {
+                    fullTokens[pos] = tokens[i];
+                } else {
+                    removed.Add(pos);
+                }
+            }
+            int insertAt = editedCount > 0 ? box.Indices[editedCount - 1] + 1 : fullTokens.Count;
+            foreach (int pos in removed.OrderByDescending(p => p)) {
+                fullTokens.RemoveAt(pos);
+                if (pos < insertAt) {
+                    insertAt--;
+                }
+            }
+            for (int i = editedCount; i < tokens.Length; i++) {
+                fullTokens.Insert(Math.Min(insertAt, fullTokens.Count), tokens[i]);
+                insertAt++;
+            }
+            string hint = string.Join(" ", fullTokens);
+            string newLyric = string.IsNullOrEmpty(hint)
+                ? baseLyric
+                : baseLyric.Length > 0 ? $"{baseLyric} [{hint}]" : $"[{hint}]";
+            if (newLyric == leading.Lyric) {
+                return;
+            }
+            DocManager.Inst.StartUndoGroup("command.phoneme.edit");
+            foreach (var o in leading.PhonemeOverrides) {
+                if (!string.IsNullOrWhiteSpace(o.Phoneme)) {
+                    DocManager.Inst.ExecuteCmd(new ChangePhonemeAliasCommand(partId, leading.Id, o.Index, null));
+                }
+            }
+            DocManager.Inst.ExecuteCmd(new ChangeNoteLyricCommand(partId, leading.Id, newLyric));
+            DocManager.Inst.EndUndoGroup();
+        }
     }
 
     public abstract class LyricBoxNoteOrPhoneme { }
     public class LyricBoxNote : LyricBoxNoteOrPhoneme {
         public Guid NoteId { get; }
         public LyricBoxNote(Guid noteId) { NoteId = noteId; }
+    }
+    public class LyricBoxNotePhonemes : LyricBoxNoteOrPhoneme {
+        public Guid LeadingId { get; }
+        public List<string> GroupTexts { get; }
+        public List<int> Indices { get; }
+        public LyricBoxNotePhonemes(Guid leadingId, List<string> groupTexts, List<int> indices) {
+            LeadingId = leadingId;
+            GroupTexts = groupTexts;
+            Indices = indices;
+        }
     }
     public class LyricBoxPhoneme : LyricBoxNoteOrPhoneme {
         public Guid NoteId { get; }

@@ -932,7 +932,16 @@ namespace OpenUtau.App.ViewModels {
         }
 
         private void UpdatePhonemePanelButton() {
-            ShowPhonemePanelButton = false;
+            var partDoc = CurrentPartDoc;
+            var trackDoc = partDoc != null ? DocManager.Inst.ProjectDoc.GetTrackByNo(partDoc.TrackNo) : null;
+            if (trackDoc == null) {
+                ShowPhonemePanelButton = false;
+                return;
+            }
+            var renderer = Renderers.GetRendererName(trackDoc);
+            bool isClassic = string.Equals(renderer, Renderers.CLASSIC, StringComparison.OrdinalIgnoreCase)
+                || (renderer?.StartsWith("WORLDLINE", StringComparison.OrdinalIgnoreCase) ?? false);
+            ShowPhonemePanelButton = !isClassic;
         }
 
         public void RerollPreservingLocks() {
@@ -1784,6 +1793,7 @@ namespace OpenUtau.App.ViewModels {
                         LoadPortrait(PartId);
                     }
                 }
+                UpdatePhonemePanelButton();
                 UpdateIsDiffSinger();
                 PrimaryKeyNotSupported = !IsExpSupported(PrimaryKey);
             }

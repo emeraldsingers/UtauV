@@ -63,6 +63,14 @@ namespace OpenUtau.App.ViewModels {
         public Point point;
     }
 
+    public struct PhonemePanelHitInfo {
+        public Guid leadingId;
+        public List<string> groupTexts;
+        public List<int> indices;
+        public string text;
+        public bool hit;
+    }
+
     class NotesViewModelHitTest {
         private readonly NotesViewModel viewModel;
 
@@ -597,6 +605,38 @@ namespace OpenUtau.App.ViewModels {
                 }
             }
             return result;
+        }
+
+        private readonly PhonemePanelIndex phonemePanelIndex = new PhonemePanelIndex();
+
+        public PhonemePanelHitInfo HitTestPhonemePanel(Point mousePos) {
+            if (!viewModel.ShowPhonemePanel || !viewModel.ShowPhonemePanelButton
+                || !TryGetOpenPart(out var doc, out var partDoc)) {
+                return default;
+            }
+            AppSession.Current.WorkGraph.TryGetLivePhonemes(partDoc.Id, out var phonemes);
+            phonemePanelIndex.Update(partDoc, GetLayout(doc, partDoc), phonemes);
+            double leftTick = viewModel.TickOffset - 480;
+            double rightTick = leftTick + viewModel.ViewportTicks + 480;
+            string langCode = PhonemeUIRender.getLangCode(partDoc.TrackNo);
+            foreach (var note in partDoc.Notes) {
+                if (note.Position >= rightTick || note.End <= leftTick) {
+                    continue;
+                }
+                double noteWidth = viewModel.TickToneToSize(note.Duration, 1).Width;
+                var layout = PhonemePanelLayout.Build(note, langCode, noteWidth, phonemePanelIndex);
+                if (layout == null || !PhonemePanelLayout.GetPanelBounds(viewModel, note, layout).Contains(mousePos)) {
+                    continue;
+                }
+                return new PhonemePanelHitInfo {
+                    leadingId = layout.leadingId,
+                    groupTexts = layout.groupTexts,
+                    indices = layout.indices,
+                    text = layout.text,
+                    hit = true,
+                };
+            }
+            return default;
         }
 
         public AliasHitInfo HitTestAlias(Point mousePos) {

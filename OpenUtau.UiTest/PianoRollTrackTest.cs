@@ -41,6 +41,19 @@ namespace OpenUtau.UiTest {
                 new Result { phonemes = new[] { new Phoneme { phoneme = notes[0].lyric } } };
         }
 
+        [Phonemizer("Phoneme panel test", "TEST")]
+        class HintPhonemizer : Phonemizer {
+            public override void SetSinger(USinger singer) { }
+            public override Result Process(Note[] notes, Note? prev, Note? next, Note? prevNeighbour, Note? nextNeighbour, Note[] prevs) {
+                string hint = string.IsNullOrEmpty(notes[0].phoneticHint) ? "l aa n" : notes[0].phoneticHint;
+                var symbols = hint.Split(' ');
+                int length = notes.Sum(n => n.duration);
+                return new Result {
+                    phonemes = symbols.Select((s, i) => new Phoneme { phoneme = s, position = length * i / symbols.Length }).ToArray(),
+                };
+            }
+        }
+
         // Has every phoneme, so phonemes and notes aren't errors.
         class Singer : USinger {
             public Singer() {
@@ -124,6 +137,7 @@ namespace OpenUtau.UiTest {
                 document.ExecuteCmd(new LoadPartNotification(parts[0].Id, 0));
                 pianoRoll.AttachExpressions();
                 var notesVm = model.NotesViewModel;
+                notesVm.ShowTips = false;
                 // Show the notes' tones in the middle.
                 notesVm.TrackOffset = notesVm.TrackCount - 1 - 70;
                 HeadlessUi.Flush();
@@ -182,6 +196,84 @@ namespace OpenUtau.UiTest {
             window.MouseUp(point, MouseButton.Left);
             HeadlessUi.Flush();
         }
+
+        static string[] LivePhonemes(Guid partId) =>
+            AppSession.Current.WorkGraph.TryGetLivePhonemes(partId, out var live)
+                ? live.Phonemes.Select(p => p.Phoneme).ToArray()
+                : Array.Empty<string>();
+
+        static void WaitForPhonemes(Guid partId, params string[] expected) {
+            var stopwatch = Stopwatch.StartNew();
+            DocManager.Inst.FlushValidation();
+            while (!LivePhonemes(partId).SequenceEqual(expected)) {
+                Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10),
+                    $"Expected {string.Join(" ", expected)}, got {string.Join(" ", LivePhonemes(partId))}");
+                Thread.Sleep(5);
+                Dispatcher.UIThread.RunJobs();
+                DocManager.Inst.FlushValidation();
+            }
+            HeadlessUi.Flush();
+        }
+
+        [Fact]
+        public void ShowsAndEditsThePhonemesAboveTheNotes() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var document = DocManager.Inst;
+            var part = parts[0];
+            var track = document.ProjectDoc.Tracks[0];
+            Assert.NotNull(PhonemizerFactory.Get(typeof(HintPhonemizer)));
+            bool shown = notesVm.ShowPhonemePanel;
+            try {
+                Assert.False(notesVm.ShowPhonemePanelButton);
+                document.StartUndoGroup();
+                document.ExecuteCmd(new ChangeNoteLyricCommand(part.Id, part.Notes[1].Id, "+"));
+                document.ExecuteCmd(new TrackChangePhonemizerCommand(track.Id, typeof(HintPhonemizer).FullName));
+                document.ExecuteCmd(new TrackChangeRenderSettingCommand(track.Id, track.RendererSettings with { Renderer = "DIFFSINGER" }));
+                document.EndUndoGroup();
+                WaitForPhonemes(part.Id, "l", "aa", "n");
+                Assert.True(notesVm.ShowPhonemePanelButton);
+
+                Point Above(NoteDoc note) => canvas.TranslatePoint(
+                    notesVm.TickToneToPoint(note.Position, note.Tone) + new Point(6, -9), window)!.Value;
+                byte[] Strip(NoteDoc note) {
+                    var origin = Above(note) + new Point(-4, -7);
+                    using var frame = window.CaptureRenderedFrame();
+                    using var buffer = frame!.Lock();
+                    var pixels = new byte[14 * 40 * 4];
+                    for (int y = 0; y < 14; y++) {
+                        Marshal.Copy(buffer.Address + ((int)origin.Y + y) * buffer.RowBytes + (int)origin.X * 4, pixels, y * 160, 160);
+                    }
+                    return pixels;
+                }
+
+                notesVm.ShowPhonemePanel = false;
+                HeadlessUi.Flush();
+                var hidden = part.Notes.Select(Strip).ToArray();
+                notesVm.ShowPhonemePanel = true;
+                HeadlessUi.Flush();
+                HeadlessUi.SaveScreenshot(window, "PhonemePanel");
+                Assert.All(part.Notes.Zip(hidden), x => Assert.NotEqual(x.Second, Strip(x.First)));
+
+                var lyricBox = window.GetVisualDescendants().OfType<LyricBox>().Single();
+                void Edit(NoteDoc note, string expected, string text) {
+                    Click(window, Above(note));
+                    Click(window, Above(note));
+                    Assert.True(lyricBox.IsVisible);
+                    var box = lyricBox.GetVisualDescendants().OfType<TextBox>().Single();
+                    Assert.Equal(expected, box.Text);
+                    box.Text = text;
+                    lyricBox.EndEdit(true);
+                    HeadlessUi.Flush();
+                }
+                Edit(part.Notes[1], "n", "m ng");
+                Assert.Equal("a [l aa m ng]", LivePart(part.Id).Notes[0].Lyric);
+                WaitForPhonemes(part.Id, "l", "aa", "m", "ng");
+                HeadlessUi.SaveScreenshot(window, "PhonemePanelEdited");
+                document.Undo();
+                Assert.Equal("a", LivePart(part.Id).Notes[0].Lyric);
+            } finally {
+                notesVm.ShowPhonemePanel = shown;
+            }
+        }, new[] { (0, new[] { 0, 960, 60, 960, 960, 62 }) });
 
         [Fact]
         public void ScrollsOverTheTrackAndShowsTheOtherParts() => WithPianoRoll((window, notesVm, canvas, parts) => {

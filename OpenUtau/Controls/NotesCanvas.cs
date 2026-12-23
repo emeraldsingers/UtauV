@@ -481,6 +481,9 @@ namespace OpenUtau.App.Controls {
                     }
                     RenderNoteBody(note, i > 0 ? notes[i - 1] : null, viewModel, context, partLayout, partPhonemes);
                 }
+                if (ShowPhonemePanel && viewModel.ShowPhonemePanelButton) {
+                    RenderPhonemePanels(partDoc, partLayout, partPhonemes, leftTick, rightTick, viewModel, context);
+                }
                 RenderDiffSingerPhraseBoundaries(doc, partDoc, leftTick, rightTick, viewModel, context);
                 if (ShowFinalPitch && !hidePitch) {
                     RenderFinalPitch(partDoc, leftTick, rightTick, viewModel, context);
@@ -902,6 +905,30 @@ namespace OpenUtau.App.Controls {
             }
         }
 
+        private readonly PhonemePanelIndex phonemePanelIndex = new PhonemePanelIndex();
+
+        private void RenderPhonemePanels(VoicePartDoc partDoc, PartNoteLayout? partLayout, LivePhonemeSnapshot? partPhonemes,
+                double leftTick, double rightTick, NotesViewModel viewModel, DrawingContext context) {
+            phonemePanelIndex.Update(partDoc, partLayout, partPhonemes);
+            string langCode = PhonemeUIRender.getLangCode(partDoc.TrackNo);
+            foreach (var note in partDoc.Notes) {
+                if (NoteLeftBound(note) >= rightTick || NoteRightBound(note) <= leftTick) {
+                    continue;
+                }
+                double noteWidth = viewModel.TickToneToSize(note.Duration, 1).Width;
+                var layout = PhonemePanelLayout.Build(note, langCode, noteWidth, phonemePanelIndex);
+                if (layout == null) {
+                    continue;
+                }
+                var bounds = PhonemePanelLayout.GetPanelBounds(viewModel, note, layout);
+                foreach (var token in layout.tokens) {
+                    using (var state = context.PushTransform(Matrix.CreateTranslation(bounds.X + token.x, bounds.Y))) {
+                        token.layout.Draw(context, new Point());
+                    }
+                }
+            }
+        }
+
         private static bool IsNoteError(Guid noteId, PartNoteLayout? layout) {
             return layout != null && layout.TryGetEntry(noteId, out var entry) && entry.Error;
         }
@@ -1055,7 +1082,7 @@ namespace OpenUtau.App.Controls {
                 }
             }
             string displayLyric = note.Lyric;
-            if (ShowPhonemePanel) {
+            if (ShowPhonemePanel && viewModel.ShowPhonemePanelButton) {
                 int bracketIndex = displayLyric.IndexOf('[');
                 if (bracketIndex >= 0) {
                     displayLyric = displayLyric.Substring(0, bracketIndex).TrimEnd();

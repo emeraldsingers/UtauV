@@ -1104,6 +1104,9 @@ namespace OpenUtau.App.Controls {
                 ViewModel.NotesViewModel.DeselectNotes();
             } else if (ViewModel.EditTool.IsMatch([EditTools.PenTool, EditTools.PenPlusTool])) {
                 ViewModel.NotesViewModel.DeselectNotes();
+                if (args.KeyModifiers == KeyModifiers.None && ViewModel.NotesViewModel.HitTest.HitTestPhonemePanel(point.Position).hit) {
+                    return;
+                }
                 editState = new NoteDrawEditState(control, ViewModel, this, ViewModel.NotesViewModel.PlayTone);
             }
         }
@@ -1408,6 +1411,13 @@ namespace OpenUtau.App.Controls {
                 editState.End(args.Pointer, point);
                 editState = null;
                 Cursor = null;
+            }
+            var panelHitInfo = ViewModel.NotesViewModel.HitTest.HitTestPhonemePanel(point);
+            if (panelHitInfo.hit && ViewModel.NotesViewModel.PartId is Guid panelPartId && args.KeyModifiers == KeyModifiers.None) {
+                LyricBox?.Show(panelPartId,
+                    new LyricBoxNotePhonemes(panelHitInfo.leadingId, panelHitInfo.groupTexts, panelHitInfo.indices),
+                    panelHitInfo.text);
+                return;
             }
             var noteHitInfo = ViewModel.NotesViewModel.HitTest.HitTestNote(point);
             if (noteHitInfo.hitBody && noteHitInfo.NoteDoc != null && ViewModel?.NotesViewModel?.PartId is Guid partId && args.KeyModifiers == KeyModifiers.None) {
