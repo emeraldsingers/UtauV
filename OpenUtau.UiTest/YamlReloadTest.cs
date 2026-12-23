@@ -34,6 +34,17 @@ namespace OpenUtau.UiTest {
             }
         }
 
+        static void DeleteWhenReleased(string dir) {
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    Directory.Delete(dir, true);
+                    return;
+                } catch (Exception e) when (attempt < 100 && (e is IOException or UnauthorizedAccessException)) {
+                    Thread.Sleep(50);
+                }
+            }
+        }
+
         static string Phonemes(Guid partId) =>
             AppSession.Current.WorkGraph.TryGetLivePhonemes(partId, out var live)
                 ? string.Join(" ", live.Phonemes.Select(p => p.Phoneme)) : string.Empty;
@@ -87,7 +98,7 @@ namespace OpenUtau.UiTest {
                 DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(Core.Format.Ustx.Create())));
                 SingerManager.Inst.Singers.Remove(singer.Id);
                 Core.Util.Preferences.Default.PreRender = preRender;
-                Directory.Delete(dir, true);
+                DeleteWhenReleased(dir);
             }
         });
     }

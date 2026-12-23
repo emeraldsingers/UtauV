@@ -39,7 +39,18 @@ namespace OpenUtau.Core.Classic {
 
         public void Dispose() {
             DocManager.Inst.CommandSink = null!;
-            Directory.Delete(dir, true);
+            DeleteWhenReleased(dir);
+        }
+
+        static void DeleteWhenReleased(string dir) {
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    Directory.Delete(dir, true);
+                    return;
+                } catch (Exception e) when (attempt < 100 && (e is IOException or UnauthorizedAccessException)) {
+                    Thread.Sleep(50);
+                }
+            }
         }
 
         int RefreshesAfter(Action change, bool expected) {
