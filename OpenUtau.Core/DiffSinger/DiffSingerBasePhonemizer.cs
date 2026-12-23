@@ -81,11 +81,11 @@ namespace OpenUtau.Core.DiffSinger
                 }
             }
             this.frameMs = dsConfig.frameMs();
-            //Load g2p
-            g2p = LoadG2p(rootPath, dsConfig.use_lang_id);
             //Load phonemes list
             string phonemesPath = Path.Combine(rootPath, dsConfig.phonemes);
             phonemeTokens = DiffSingerUtils.LoadPhonemes(phonemesPath);
+            //Load g2p
+            g2p = LoadG2p(rootPath, dsConfig.use_lang_id);
             //Load models
             var linguisticModelPath = Path.Join(rootPath, dsConfig.linguistic);
             try {
@@ -193,6 +193,10 @@ namespace OpenUtau.Core.DiffSinger
                 }
             }
             return result.ToArray();
+        }
+
+        protected bool IsPhonemeSupported(string symbol) {
+            return phonemeTokens != null && phonemeTokens.ContainsKey(symbol);
         }
 
         private static bool SymbolMatches(string symbol, string expected) {

@@ -101,8 +101,16 @@ namespace OpenUtau.Core.DiffSinger
             if(!string.IsNullOrEmpty(langCode)){
                 //For diffsinger multi dict voicebanks, the replacements of g2p phonemes default to the <langcode>/<phoneme>
                 foreach(var ph in GetBaseG2pVowels().Concat(GetBaseG2pConsonants())){
-                    if(!replacements.ContainsKey(ph)){
-                        replacements[ph]=langCode + "/" + ph;
+                    if(replacements.ContainsKey(ph)){
+                        continue;
+                    }
+                    var prefixed = langCode + "/" + ph;
+                    if(IsPhonemeSupported(prefixed)){
+                        replacements[ph] = prefixed;
+                    } else if(IsPhonemeSupported(ph)){
+                        replacements[ph] = ph;
+                    } else {
+                        replacements[ph] = useLangId ? prefixed : ph;
                     }
                 }
             }
