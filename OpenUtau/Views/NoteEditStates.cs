@@ -2040,6 +2040,7 @@ namespace OpenUtau.App.Views {
             base.Begin(pointer, point);
             lastPoint = point;
         }
+        protected virtual void OnPointDrawn(int tick, int value) { }
         public override void Update(IPointer pointer, Point point) {
             if (drawsOverride) {
                 // The pitch itself, in cents, wherever it's drawn.
@@ -2067,15 +2068,96 @@ namespace OpenUtau.App.Views {
                 return;
             }
             double tone = vm.NotesViewModel.PointToToneDouble(point);
+            int value = (int)Math.Round(tone * 100 - pitch.Value);
             DocManager.Inst.ExecuteCmd(new SetCurveCommand(
                 partId,
                 Core.Format.Ustx.PITD,
-                vm.NotesViewModel.PointToTick(point),
-                (int)Math.Round(tone * 100 - pitch.Value),
+                tick,
+                value,
                 vm.NotesViewModel.PointToTick(lastPitch == null ? point : lastPoint),
                 (int)Math.Round(tone * 100 - (lastPitch ?? pitch.Value)), withinPart: true));
             lastPitch = pitch;
             lastPoint = point;
+            OnPointDrawn(tick, value);
+        }
+    }
+
+    class DrawPitchPlusState : DrawPitchState {
+        readonly Dictionary<int, int> drawnPoints = new Dictionary<int, int>();
+
+        public DrawPitchPlusState(
+            Control control,
+            PianoRollViewModel vm,
+            IValueTip valueTip,
+            bool overwrite = false) : base(control, vm, valueTip, overwrite) {
+        }
+
+        protected override void OnPointDrawn(int tick, int value) {
+            drawnPoints[tick] = value;
+        }
+
+        public override void End(IPointer pointer, Point point) {
+            SmoothDrawnPitch();
+            base.End(pointer, point);
+        }
+
+        void SmoothDrawnPitch() {
+            if (vm.NotesViewModel.PartId is not Guid partId || drawnPoints.Count == 0) {
+                return;
+            }
+            const int step = 5;
+            const int kernelRadius = 3;
+            const int passes = 2;
+            var sorted = drawnPoints.OrderBy(p => p.Key).ToList();
+            int minTick = sorted[0].Key / step * step;
+            int maxTick = (sorted[sorted.Count - 1].Key + step - 1) / step * step;
+            int count = (maxTick - minTick) / step + 1;
+            var samples = new double[count];
+            if (sorted.Count == 1) {
+                for (int i = 0; i < count; ++i) {
+                    samples[i] = sorted[0].Value;
+                }
+            } else {
+                int cursor = 0;
+                for (int i = 0; i < count; ++i) {
+                    int tick = minTick + i * step;
+                    while (cursor < sorted.Count - 2 && sorted[cursor + 1].Key < tick) {
+                        cursor++;
+                    }
+                    int x0 = sorted[cursor].Key;
+                    int x1 = sorted[cursor + 1].Key;
+                    if (tick <= x0) {
+                        samples[i] = sorted[cursor].Value;
+                    } else if (tick >= x1) {
+                        samples[i] = sorted[cursor + 1].Value;
+                    } else {
+                        samples[i] = sorted[cursor].Value +
+                            (sorted[cursor + 1].Value - sorted[cursor].Value) * ((double)tick - x0) / (x1 - x0);
+                    }
+                }
+            }
+            for (int pass = 0; pass < passes; ++pass) {
+                var next = new double[count];
+                for (int i = 0; i < count; ++i) {
+                    double total = 0;
+                    for (int k = -kernelRadius; k <= kernelRadius; ++k) {
+                        total += samples[Math.Clamp(i + k, 0, count - 1)];
+                    }
+                    next[i] = total / (2 * kernelRadius + 1);
+                }
+                samples = next;
+            }
+            var xs = new List<int>();
+            var ys = new List<int>();
+            for (int i = 0; i < count; ++i) {
+                xs.Add(minTick + i * step);
+                ys.Add((int)Math.Round(samples[i]));
+            }
+            DocManager.Inst.ExecuteCmd(new PasteCurveCommand(
+                partId,
+                Core.Format.Ustx.PITD,
+                xs,
+                ys));
         }
     }
 
