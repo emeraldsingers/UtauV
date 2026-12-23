@@ -53,10 +53,10 @@ namespace OpenUtau.Core {
 
         public override ProjectDoc Reduce(ProjectDoc doc) {
             var ranges = after == null
-                ? default
+                ? ImmutableArray<TickRangeDoc>.Empty
                 : after.Select(r => new TickRangeDoc(r.start, r.end)).ToImmutableArray();
             return ProjectDocReducers.UpdateVoicePart(doc, partId, vp =>
-                vp.PreservedRanges.SequenceEqual(ranges.IsDefault ? ImmutableArray<TickRangeDoc>.Empty : ranges)
+                (vp.PreservedRanges.IsDefault ? ImmutableArray<TickRangeDoc>.Empty : vp.PreservedRanges).SequenceEqual(ranges)
                     ? vp
                     : vp with { PreservedRanges = ranges });
         }
