@@ -146,7 +146,11 @@ namespace OpenUtau.App.Controls {
             if (DisplayMode != ExpDisMode.Shadow) {
                 DrawBackgroundForHitTest(context);
             }
-            
+
+            var track = doc.GetTrackByNo(partDoc.TrackNo);
+            var singerTheme = PhonemeUIRender.GetSingerTheme(track);
+            var trackColor = PhonemeUIRender.GetPianoRollTrackColor(track);
+
             double leftTick = TickOffset - 480;
             double rightTick = TickOffset + Bounds.Width / TickWidth + 480;
             double optionHeight = descriptor.Type == UExpressionType.Options && descriptor.Options.Length > 0
@@ -185,7 +189,30 @@ namespace OpenUtau.App.Controls {
                 var lPen2Selected = DisplayMode == ExpDisMode.Shadow ? ThemeManager.NeutralAccentPenThickness3 : ThemeManager.AccentPen2Thickness3;
                 var lPen3 = new Pen(ThemeManager.NeutralAccentBrush, 1, new DashStyle(new double[] { 4, 4 }, 0));
                 var brush = DisplayMode == ExpDisMode.Shadow ? ThemeManager.NeutralAccentBrush : ThemeManager.AccentBrush1;
-                
+                var realCurveFillBrush = ThemeManager.RealCurveFillBrush;
+                var realCurvePen = ThemeManager.RealCurvePen;
+                if (DisplayMode != ExpDisMode.Shadow && singerTheme != null) {
+                    if (singerTheme.HasTrackAccentColor) {
+                        brush = singerTheme.GetBrush(singerTheme.TrackAccentColor);
+                        lPen = singerTheme.GetPen(singerTheme.TrackAccentColor);
+                    }
+                    if (singerTheme.HasTrackAccentColorLight) {
+                        lPenSelected = singerTheme.GetPen(singerTheme.TrackAccentColorLight);
+                        lPen2 = lPen2Selected = singerTheme.GetPen(singerTheme.TrackAccentColorLight, 3);
+                        if (Color.TryParse(singerTheme.TrackAccentColorLight, out var light)) {
+                            (realCurveFillBrush, realCurvePen) = RealCurveColors(light);
+                        }
+                    }
+                }
+                if (DisplayMode != ExpDisMode.Shadow && trackColor != null) {
+                    brush = trackColor.AccentColor;
+                    lPen = new Pen(trackColor.AccentColor, 1);
+                    lPen2 = new Pen(trackColor.AccentColor, 3);
+                    lPenSelected = new Pen(trackColor.AccentColorLight, 1);
+                    lPen2Selected = new Pen(trackColor.AccentColorLight, 3);
+                    (realCurveFillBrush, realCurvePen) = RealCurveColors(trackColor.AccentColor.Color);
+                }
+
                 double x3 = Math.Round(viewModel.TickToneToPoint(leftTick, 0).X);
                 double x4 = Math.Round(viewModel.TickToneToPoint(rightTick, 0).X);
                 context.DrawLine(lPen3, new Point(x3, defaultHeight), new Point(x4, defaultHeight));
@@ -339,7 +366,7 @@ namespace OpenUtau.App.Controls {
                             }
                         }
                         geometry.Figures!.Add(figure);
-                        context.DrawGeometry(ThemeManager.RealCurveFillBrush, ThemeManager.RealCurvePen, geometry);
+                        context.DrawGeometry(realCurveFillBrush, realCurvePen, geometry);
                         offset = end;
                     }
                 }
@@ -356,6 +383,24 @@ namespace OpenUtau.App.Controls {
             var drivenValues = DrivenPhonemeValues(partDoc);
             var shadowHPen = new Pen(ThemeManager.NeutralAccentBrush, 3);
             var shadowVPen = new Pen(ThemeManager.NeutralAccentBrush, 3);
+            IPen barPen = ThemeManager.AccentPen1Thickness3;
+            IPen barSelectedPen = ThemeManager.AccentPen2Thickness3;
+            IBrush barBrush = ThemeManager.AccentBrush1;
+            IBrush barSelectedBrush = ThemeManager.AccentBrush2;
+            if (singerTheme?.HasTrackAccentColor == true) {
+                barBrush = singerTheme.GetBrush(singerTheme.TrackAccentColor);
+                barPen = new Pen(barBrush, 3);
+            }
+            if (singerTheme?.HasTrackAccentColorLight == true) {
+                barSelectedBrush = singerTheme.GetBrush(singerTheme.TrackAccentColorLight);
+                barSelectedPen = new Pen(barSelectedBrush, 3);
+            }
+            if (trackColor != null) {
+                barBrush = trackColor.AccentColor;
+                barSelectedBrush = trackColor.AccentColorDark;
+                barPen = new Pen(barBrush, 3);
+                barSelectedPen = new Pen(barSelectedBrush, 3);
+            }
 
             if (session.WorkGraph.TryGetLivePhonemes(partDoc.Id, out var livePhonemes)) {
                 var layout = session.WorkGraph.GetOrBuildNoteLayout(doc, partDoc.Id);
@@ -375,9 +420,9 @@ namespace OpenUtau.App.Controls {
                     if (leftBound >= rightTick || rightBound <= leftTick) {
                         continue;
                     }
-                    var hPen = DisplayMode == ExpDisMode.Shadow ? shadowHPen : (selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentPen2Thickness3 : ThemeManager.AccentPen1Thickness3);
-                    var vPen = DisplayMode == ExpDisMode.Shadow ? shadowVPen : (selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentPen2Thickness3 : ThemeManager.AccentPen1Thickness3);
-                    var brush = DisplayMode == ExpDisMode.Shadow ? ThemeManager.NeutralAccentBrush : (selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentBrush2 : ThemeManager.AccentBrush1);
+                    var hPen = DisplayMode == ExpDisMode.Shadow ? shadowHPen : (selectedNoteIds.Contains(phoneme.NoteId) ? barSelectedPen : barPen);
+                    var vPen = DisplayMode == ExpDisMode.Shadow ? shadowVPen : (selectedNoteIds.Contains(phoneme.NoteId) ? barSelectedPen : barPen);
+                    var brush = DisplayMode == ExpDisMode.Shadow ? ThemeManager.NeutralAccentBrush : (selectedNoteIds.Contains(phoneme.NoteId) ? barSelectedBrush : barBrush);
 
                     var (value, overriden) = ResolvePhonemeExpression(partDoc, notesById, layout, phoneme, descriptor);
                     double x1 = Math.Round(viewModel.TickToneToPoint(phoneme.Position, 0).X);
@@ -499,6 +544,10 @@ namespace OpenUtau.App.Controls {
             }
             return ~lo;
         }
+
+        static (IBrush Fill, IPen Pen) RealCurveColors(Color color) => (
+            new SolidColorBrush(Color.FromArgb(56, color.R, color.G, color.B)),
+            new Pen(new SolidColorBrush(Color.FromArgb(200, color.R, color.G, color.B)), 2, DashStyle.Dash));
 
         static IPen DrivenPen => new Pen(ThemeManager.FinalPitchBrush, 1.5, new DashStyle(new double[] { 3, 2 }, 0), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
 

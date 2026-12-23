@@ -140,6 +140,41 @@ namespace OpenUtau.App.Controls {
             // Renderers that do not use envelopes ignore the envelope handles (Preutter/Attack/Release/Overlap),
             // so they draw each phoneme as a simple rectangle (bar) rather than drawing the shape of the envelope.
             bool supportsEnvelope = PhonemeUIRender.SupportsPhonemeEnvelope(partDoc.TrackNo);
+            var track = doc.GetTrackByNo(partDoc.TrackNo);
+            var singerTheme = PhonemeUIRender.GetSingerTheme(track);
+            var trackColor = PhonemeUIRender.GetPianoRollTrackColor(track);
+            IPen phonemePen = ThemeManager.AccentPen1;
+            IPen selectedPen = ThemeManager.AccentPen2;
+            IBrush phonemeBrush = ThemeManager.AccentBrush1Semi;
+            IBrush selectedBrush = ThemeManager.AccentBrush2Semi;
+            IPen positionPen = ThemeManager.AccentPen2;
+            IPen movedPositionPen = ThemeManager.AccentPen2Thickness3;
+            IBrush? textBrush = null;
+            if (singerTheme != null) {
+                if (singerTheme.HasPhonemeColor) {
+                    phonemePen = selectedPen = singerTheme.GetPen(singerTheme.PhonemeColor);
+                    textBrush = singerTheme.GetBrush(singerTheme.PhonemeColor);
+                }
+                if (singerTheme.HasPhonemeColor2) {
+                    selectedPen = singerTheme.GetPen(singerTheme.PhonemeColor2);
+                }
+                if (singerTheme.HasTrackAccentColorLight && Color.TryParse(singerTheme.TrackAccentColorLight, out var light)) {
+                    phonemeBrush = selectedBrush = new SolidColorBrush(light, 0.5);
+                    if (singerTheme.HasAccentColorSemi) {
+                        selectedBrush = singerTheme.GetBrush(singerTheme.AccentColorSemi);
+                    }
+                }
+                if (singerTheme.HasAccentPen2Color) {
+                    positionPen = singerTheme.GetPen(singerTheme.AccentPen2Color, 1);
+                    movedPositionPen = singerTheme.GetPen(singerTheme.AccentPen2Color, 3);
+                }
+            }
+            if (trackColor != null) {
+                phonemePen = new Pen(trackColor.AccentColor, 1);
+                selectedPen = positionPen = new Pen(trackColor.AccentColorDark, 1);
+                movedPositionPen = new Pen(trackColor.AccentColorDark, 3);
+                phonemeBrush = selectedBrush = trackColor.AccentColorLightSemi;
+            }
             bool raiseText = false;
             double lastTextEndX = double.NegativeInfinity;
 
@@ -183,8 +218,8 @@ namespace OpenUtau.App.Controls {
                 if (!phoneme.Error) {
                     if (!supportsEnvelope) {
                         double xRight = Math.Round(viewModel.TickToneToPoint(phoneme.End, 0).X) + 0.5;
-                        var penBar = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentPen2 : ThemeManager.AccentPen1;
-                        var brushBar = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentBrush2Semi : ThemeManager.AccentBrush1Semi;
+                        var penBar = selectedNoteIds.Contains(phoneme.NoteId) ? selectedPen : phonemePen;
+                        var brushBar = selectedNoteIds.Contains(phoneme.NoteId) ? selectedBrush : phonemeBrush;
                         context.DrawRectangle(brushBar, penBar, new Rect(x, y, xRight - x, height + 1));
                     } else if (phoneme.Envelope.Length >= 5) {
                         double x0 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[0].X) - partDoc.Position, 0).X;
@@ -198,8 +233,8 @@ namespace OpenUtau.App.Controls {
                         double x4 = viewModel.TickToneToPoint(timeAxis.MsPosToTickPos(posMs + phoneme.Envelope[4].X) - partDoc.Position, 0).X;
                         double y4 = (1 - phoneme.Envelope[4].Y / 100) * height;
 
-                        var pen = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentPen2 : ThemeManager.AccentPen1;
-                        var brush = selectedNoteIds.Contains(phoneme.NoteId) ? ThemeManager.AccentBrush2Semi : ThemeManager.AccentBrush1Semi;
+                        var pen = selectedNoteIds.Contains(phoneme.NoteId) ? selectedPen : phonemePen;
+                        var brush = selectedNoteIds.Contains(phoneme.NoteId) ? selectedBrush : phonemeBrush;
 
                         var point0 = new Point(x0, y + y0);
                         var point1 = new Point(x1, y + y1);
@@ -257,10 +292,7 @@ namespace OpenUtau.App.Controls {
                     }
                 }
 
-                var penPos = ThemeManager.AccentPen2;
-                if (phoneme.RawPosition != phoneme.Position) {
-                    penPos = ThemeManager.AccentPen2Thickness3;
-                }
+                var penPos = phoneme.RawPosition != phoneme.Position ? movedPositionPen : positionPen;
                 if (thinner.ShouldDraw(4, x, 0, null, penPos)) {
                     FlushNarrow();
                     context.DrawLine(penPos, new Point(x, y), new Point(x, y + height));
@@ -271,13 +303,18 @@ namespace OpenUtau.App.Controls {
                     string phonemeText = !string.IsNullOrEmpty(phoneme.PhonemeMapped) ? phoneme.PhonemeMapped : phoneme.Phoneme;
                     if (!string.IsNullOrEmpty(phonemeText)) {
                         (double textX, double textY, Size size, TextLayout textLayout)
-                        = PhonemeUIRender.AliasPosition(viewModel, phoneme, langCode, ref lastTextEndX, ref raiseText);
+                        = PhonemeUIRender.AliasPosition(viewModel, phoneme, langCode, ref lastTextEndX, ref raiseText, textBrush);
                         bool isHovered = hoverNoteId == phoneme.NoteId && hoverPhonemeIndex == phoneme.PhonemeIndex;
                         using (var state = context.PushTransform(Matrix.CreateTranslation(textX + 2, textY))) {
+                            bool isSelected = selectedNoteIds.Contains(phoneme.NoteId);
                             var pen = isHovered ? ThemeManager.AccentPen1Thickness2
                                 : phoneme.Error ? ErrorPen
+                                : isSelected ? ThemeManager.AccentPen2
                                 : ThemeManager.NeutralAccentPenSemi;
-                            context.DrawRectangle(ThemeManager.BackgroundBrush, pen, new Rect(new Point(-2, 1.5), size), 4, 4);
+                            var background = isHovered ? ThemeManager.AccentBrush1Semi
+                                : isSelected && !phoneme.Error ? ThemeManager.AccentBrush2Semi
+                                : ThemeManager.BackgroundBrush;
+                            context.DrawRectangle(background, pen, new Rect(new Point(-2, 1.5), size), 4, 4);
                             textLayout.Draw(context, new Point());
                         }
                     }

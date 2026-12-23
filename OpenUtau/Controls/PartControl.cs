@@ -233,6 +233,18 @@ namespace OpenUtau.App.Controls {
             InvalidateVisual();
         }
 
+        private IBrush GetBackgroundBrush(ProjectDoc doc, int trackNo) {
+            IBrush background = Selected ? ThemeManager.AccentBrush2 : ThemeManager.AccentBrush1;
+            if (Preferences.Default.UseTrackColor && doc.GetTrackByNo(trackNo) is { } track) {
+                var color = ThemeManager.GetTrackColor(track.TrackColor);
+                background = Selected ? color.AccentColorLight : color.AccentColor;
+            }
+            double opacity = Math.Clamp(Preferences.Default.TrackColorOpacity, 0, 1);
+            return opacity < 1 && background is ISolidColorBrush solid
+                ? new SolidColorBrush(solid.Color, opacity)
+                : background;
+        }
+
         public override void Render(DrawingContext context) {
             var doc = AppSession.Current.DocStore.Doc;
             if (!doc.TryGetPart(PartId, out var partDoc)) {
@@ -240,7 +252,7 @@ namespace OpenUtau.App.Controls {
             }
             var voicePartDoc = partDoc as VoicePartDoc;
             var wavePartDoc = partDoc as WavePartDoc;
-            var backgroundBrush = Selected ? ThemeManager.AccentBrush2 : ThemeManager.AccentBrush1;
+            var backgroundBrush = GetBackgroundBrush(doc, partDoc.TrackNo);
             // Background
             bool hasVoiceNotes = voicePartDoc != null && !voicePartDoc.Notes.IsDefaultOrEmpty;
             if (Preferences.Default.RenderStatusInTrackBar && hasVoiceNotes) {
