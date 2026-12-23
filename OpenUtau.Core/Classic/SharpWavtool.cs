@@ -55,11 +55,13 @@ namespace OpenUtau.Classic {
                         segment.samples = samples.Skip(offset).Take(length).ToArray();
                     }
                 } else { 
-                    if (!File.Exists(item.outputFile)) {
-                        continue;
-                    }
-                    using (var waveStream = Wave.OpenFile(item.outputFile)) {
-                        segment.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                    lock (Renderers.GetCacheLock(item.outputFile)) {
+                        if (!File.Exists(item.outputFile)) {
+                            continue;
+                        }
+                        using (var waveStream = Wave.OpenFile(item.outputFile)) {
+                            segment.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                        }
                     }
                 }
                 segments.Add(segment);
