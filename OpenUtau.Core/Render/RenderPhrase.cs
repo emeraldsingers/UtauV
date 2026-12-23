@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
 using K4os.Hash.xxHash;
 using OpenUtau.Classic;
 using OpenUtau.Core.DiffSinger;
@@ -627,46 +629,45 @@ namespace OpenUtau.Core.Render {
             return result;
         }
 
+        [ThreadStatic] private static MemoryStream? hashBuffer;
+
         private ulong Hash(bool postEffect) {
-            using (var stream = new MemoryStream()) {
-                using (var writer = new BinaryWriter(stream)) {
-                    writer.Write(singer?.Id ?? string.Empty);
-                    writer.Write(renderer?.ToString() ?? "");
-                    if (renderer is SineRenderer) {
-                        // The sine renderer's output depends on this preference, so it is part
-                        // of the phrase identity: turning it off has to invalidate phrases
-                        // that were rendered while it was on.
-                        writer.Write(OpenUtau.Core.Util.Preferences.Default.PlaySineWhenNoSinger);
-                    }
-                    writer.Write(wavtool ?? "");
-                    writer.Write(timeAxis.Timestamp);
-                    foreach (var phone in phones) {
-                        writer.Write(phone.hash);
-                    }
-                    if (postEffect) {
-                        foreach (var array in new float[][] { pitches, dynamics, gender, breathiness, toneShift, tension, voicing, xsy }) {
-                            if (array == null) {
-                                writer.Write("null");
-                            } else {
-                                foreach (var v in array) {
-                                    writer.Write(v);
-                                }
-                            }
-                        }
-                        foreach(var curve in curves) {
-                            writer.Write(curve.Item1);
-                            foreach(var v in curve.Item2) {
-                                writer.Write(v);
-                            }
-                        }
-                        if (xpbRatio != null) {
-                            foreach (var value in xpbRatio) writer.Write(value);
-                            foreach (var value in xpbLowerBank) writer.Write(value);
-                            foreach (var bank in xpbBanks) writer.Write($"{bank.Prefix}|{bank.Suffix}");
-                        }
-                    }
-                    return XXH64.DigestOf(stream.ToArray());
+            var stream = hashBuffer ??= new MemoryStream();
+            stream.SetLength(0);
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, true)) {
+                writer.Write(singer?.Id ?? string.Empty);
+                writer.Write(renderer?.ToString() ?? "");
+                if (renderer is SineRenderer) {
+                    // The sine renderer's output depends on this preference, so it is part
+                    // of the phrase identity: turning it off has to invalidate phrases
+                    // that were rendered while it was on.
+                    writer.Write(OpenUtau.Core.Util.Preferences.Default.PlaySineWhenNoSinger);
                 }
+                writer.Write(wavtool ?? "");
+                writer.Write(timeAxis.Timestamp);
+                foreach (var phone in phones) {
+                    writer.Write(phone.hash);
+                }
+                if (postEffect) {
+                    foreach (var array in new float[][] { pitches, dynamics, gender, breathiness, toneShift, tension, voicing, xsy }) {
+                        if (array == null) {
+                            writer.Write("null");
+                        } else {
+                            writer.Write(MemoryMarshal.AsBytes(array.AsSpan()));
+                        }
+                    }
+                    foreach(var curve in curves) {
+                        writer.Write(curve.Item1);
+                        writer.Write(MemoryMarshal.AsBytes(curve.Item2.AsSpan()));
+                    }
+                    if (xpbRatio != null) {
+                        writer.Write(MemoryMarshal.AsBytes(xpbRatio.AsSpan()));
+                        writer.Write(MemoryMarshal.AsBytes(xpbLowerBank.AsSpan()));
+                        foreach (var bank in xpbBanks) writer.Write($"{bank.Prefix}|{bank.Suffix}");
+                    }
+                }
+                writer.Flush();
+                return XXH64.DigestOf(stream.GetBuffer(), 0, (int)stream.Length);
             }
         }
 
