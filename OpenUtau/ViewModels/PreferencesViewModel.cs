@@ -299,7 +299,7 @@ namespace OpenUtau.App.ViewModels {
         }
     }
 
-    public partial class PreferencesViewModel : ViewModelBase {
+    public partial class PreferencesViewModel : ViewModelBase, IDisposable {
         // General
         private CultureInfo? language;
         private CultureInfo? sortingOrder;
@@ -494,6 +494,16 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
             });
         }
 
+        private Action? unwatchDevices;
+        private IDisposable? themeEditorSubscription;
+
+        public void Dispose() {
+            unwatchDevices?.Invoke();
+            unwatchDevices = null;
+            themeEditorSubscription?.Dispose();
+            themeEditorSubscription = null;
+        }
+
         public PreferencesViewModel() {
             var audioOutput = PlaybackManager.Inst.AudioOutput;
             if (audioOutput != null) {
@@ -505,7 +515,7 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
                 }
                 // Subscribe to device list changes to refresh UI when devices are plugged/unplugged.
                 try {
-                    audioOutput.DevicesChanged += (s, e) => {
+                    EventHandler onDevicesChanged = (s, e) => {
                         Avalonia.Threading.Dispatcher.UIThread.Post(() => {
                             try {
                                 AudioOutputDevices = PlaybackManager.Inst.AudioOutput.GetOutputDevices();
@@ -519,6 +529,8 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
                             }
                         });
                     };
+                    audioOutput.DevicesChanged += onDevicesChanged;
+                    unwatchDevices = () => audioOutput.DevicesChanged -= onDevicesChanged;
                 } catch { }
             }
             UseSystemDefaultDevice = Preferences.Default.UseSystemDefaultAudioDevice;
@@ -672,7 +684,7 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
             Wayland = Preferences.Default.UseWayland;
             CanWayland = Preferences.CheckForWayland();
 
-            MessageBus.Current.Listen<ThemeEditorStateChangedEvent>()
+            themeEditorSubscription = MessageBus.Current.Listen<ThemeEditorStateChangedEvent>()
                 .Subscribe(_ => this.RaisePropertyChanged(nameof(IsThemeEditorOpen)));
 
             // Derived UI-only state: these should reflect the loaded value right

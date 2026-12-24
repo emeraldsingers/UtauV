@@ -218,5 +218,27 @@ namespace OpenUtau.UiTest {
                 File.WriteAllBytes(prefsPath, origFile);
             }
         });
+
+        [Fact]
+        public void ClosedPreferencesStopListening() => HeadlessUi.Run(() => {
+            MainWindowTest.InitCore();
+            string prefsPath = PathManager.Inst.PrefsFilePath;
+            byte[]? origFile = File.Exists(prefsPath) ? File.ReadAllBytes(prefsPath) : null;
+            var vm = new PreferencesViewModel();
+            int raised = 0;
+            vm.PropertyChanged += (_, e) => raised += e.PropertyName == nameof(PreferencesViewModel.IsThemeEditorOpen) ? 1 : 0;
+            var dialog = new PreferencesDialog { DataContext = vm };
+            dialog.Show();
+            HeadlessUi.Flush();
+            ReactiveUI.MessageBus.Current.SendMessage(new ThemeEditorStateChangedEvent());
+            Assert.Equal(1, raised);
+            dialog.Close();
+            HeadlessUi.Flush();
+            ReactiveUI.MessageBus.Current.SendMessage(new ThemeEditorStateChangedEvent());
+            Assert.Equal(1, raised);
+            if (origFile != null) {
+                File.WriteAllBytes(prefsPath, origFile);
+            }
+        });
     }
 }

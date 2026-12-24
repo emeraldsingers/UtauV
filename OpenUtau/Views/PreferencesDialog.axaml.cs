@@ -18,6 +18,7 @@ namespace OpenUtau.App.Views {
 
         public PreferencesDialog() {
             InitializeComponent();
+            Closed += (_, _) => viewModel?.Dispose();
         }
 
         void OnMetronomeSliderPointerPressed(object? sender, PointerPressedEventArgs e) {
