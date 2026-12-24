@@ -20,7 +20,8 @@ namespace OpenUtau.Core {
 #pragma warning restore CS0067
             public void SelectDevice(Guid guid, int deviceNumber) { }
             public List<AudioOutputDevice> GetOutputDevices() => new();
-            public void Init(ISampleProvider sampleProvider) { }
+            public int Inits;
+            public void Init(ISampleProvider sampleProvider) => Inits++;
             public void Play() => PlaybackState = PlaybackState.Playing;
             public void Pause() => PlaybackState = PlaybackState.Paused;
             public void Stop() => PlaybackState = PlaybackState.Stopped;
@@ -167,5 +168,75 @@ namespace OpenUtau.Core {
             Assert.DoesNotContain(log.Commands, c => c is ErrorMessageNotification);
             Assert.Contains(log.Commands, c => c is ProgressBarNotification { Info: "Export cancelled." });
         }));
+
+        static void WithOutput(Action<SilentOutput> test) {
+            var playback = PlaybackManager.Inst;
+            var previousOutput = playback.AudioOutput;
+            var output = new SilentOutput();
+            try {
+                playback.AudioOutput = output;
+                test(output);
+            } finally {
+                playback.StopPlayback();
+                playback.AudioOutput = previousOutput;
+            }
+        }
+
+        [Fact]
+        public void PlayWaitsForPhonemizers() => WithOutput(output => WithStalePhonemes((doc, state, path) => {
+            PlaybackManager.Inst.Play(doc, 0);
+            Assert.False(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 500), "Played without the part that is being phonemized");
+            state.PhonemesTimestamp = 1;
+            Assert.True(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 10000));
+        }));
+
+        [Fact]
+        public void PlayDoesNotWaitForPartsOutsideItsRange() => WithOutput(output => WithStalePhonemes((doc, state, path) => {
+            PlaybackManager.Inst.Play(doc, 960, 1920);
+            Assert.True(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 10000));
+        }));
+
+        [Fact]
+        public void PausingWhilePlayWaitsLetsItStartAgain() => WithOutput(output => WithStalePhonemes((doc, state, path) => {
+            PlaybackManager.Inst.Play(doc, 240);
+            PlaybackManager.Inst.PausePlayback();
+            Assert.Equal(240, PlaybackManager.Inst.StartTick);
+            state.PhonemesTimestamp = 1;
+            Assert.False(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 500), "Started after a pause");
+            PlaybackManager.Inst.Play(doc, 0);
+            Assert.True(WaitUntil(() => !PlaybackManager.Inst.StartingToPlay && output.Inits > 0, 10000), "Resumed a playback that never started");
+        }));
+
+        [Fact]
+        public void PlayUsesTheEditsMadeWhileItWaits() => WithOutput(output => {
+            var workGraph = Execution.AppSession.Current.WorkGraph;
+            bool background = workGraph.BackgroundDocWorkerEnabled;
+            var project = Format.Ustx.Create();
+            project.parts.Add(new Ustx.UVoicePart { trackNo = 0, Duration = 480 });
+            var playback = PlaybackManager.Inst;
+            try {
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(project)));
+                playback.AudioOutput = output;
+                workGraph.BackgroundDocWorkerEnabled = true;
+                var part = DocManager.Inst.ProjectDoc.Parts[0];
+                var state = workGraph.GetOrCreatePartState(part.Id);
+                state.NotesTimestamp = state.PhonemesTimestamp + 1;
+                playback.PlayOrPause(240);
+                Assert.False(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 200));
+                DocManager.Inst.ExecuteDocEdit(d => ProjectDocReducers.ResizePart(
+                    ProjectDocReducers.SetTempo(d, 0, 60), part.Id, 1920));
+                int end = DocManager.Inst.ProjectDoc.EndTick;
+                Assert.True(end > 480);
+                state.PhonemesTimestamp = state.NotesTimestamp;
+                Assert.True(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 10000));
+                Assert.Equal(240, playback.StartTick);
+                Assert.Equal(end, typeof(PlaybackManager).GetField("playbackEndTick",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(playback));
+            } finally {
+                playback.StopPlayback();
+                workGraph.BackgroundDocWorkerEnabled = background;
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(Format.Ustx.Create())));
+            }
+        });
     }
 }

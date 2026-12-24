@@ -178,14 +178,14 @@ namespace OpenUtau.Core.WorkGraph {
             }
         }
 
-        internal async Task WaitPhonemesAsync(ProjectDoc doc, TimeSpan timeout, CancellationToken ct) {
+        internal async Task WaitPhonemesAsync(Func<IEnumerable<PartDoc>> parts, TimeSpan timeout, CancellationToken ct) {
             if (!BackgroundDocWorkerEnabled) {
                 return;
             }
             var watch = Stopwatch.StartNew();
-            while (doc.Parts.Any(p => partStates.TryGetValue(p.Id, out var state) && !state.PhonemesUpToDate)) {
+            while (parts().Any(p => partStates.TryGetValue(p.Id, out var state) && !state.PhonemesUpToDate)) {
                 if (watch.Elapsed > timeout) {
-                    Log.Warning("Exporting while phonemizers are still running.");
+                    Log.Warning("Rendering while phonemizers are still running.");
                     return;
                 }
                 await Task.Delay(20, ct).ConfigureAwait(false);

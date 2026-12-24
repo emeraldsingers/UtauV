@@ -375,6 +375,7 @@ namespace OpenUtau.Core {
             if (PlayingMaster) {
                 PausePlayback();
             } else {
+                DocManager.Inst.FlushValidation();
                 int rangeStart = DocManager.Inst.rangeStartTick;
                 int rangeEnd = DocManager.Inst.rangeEndTick;
                 if (endTick == -1 && rangeEnd > rangeStart) {
@@ -419,6 +420,7 @@ namespace OpenUtau.Core {
             AudioOutput.Stop();
             StartingToPlay = true;
             PlayingMaster = true;
+            startMs = doc.TimeAxis.TickPosToMsPos(tick);
             _ = RenderAsync(doc, tick, endTick, trackNo);
         }
 
@@ -447,6 +449,10 @@ namespace OpenUtau.Core {
         }
 
         public void PausePlayback() {
+            if (StartingToPlay) {
+                StopPlayback();
+                return;
+            }
             AudioOutput.Pause();
             StartingToPlay = false;
             PlayingMaster = false;
@@ -483,6 +489,27 @@ namespace OpenUtau.Core {
 
                 var cts = Execution.WorkLanes.SwapCancellation(ref renderCancellation);
                 passCt = cts.Token;
+                bool live = ReferenceEquals(doc, DocManager.Inst.ProjectDoc);
+                bool toProjectEnd = live && loopProjectOnPlaybackEnd;
+                IEnumerable<Doc.PartDoc> PlayedParts() {
+                    if (live) {
+                        doc = DocManager.Inst.ProjectDoc;
+                    }
+                    if (toProjectEnd) {
+                        endTick = doc.EndTick;
+                    }
+                    return doc.Parts.Where(p =>
+                        (trackNo == -1 || p.TrackNo == trackNo) &&
+                        p.End > tick && (endTick == -1 || p.Position < endTick) &&
+                        !(Preferences.Default.SkipRenderingMutedTracks && doc.GetTrackByNo(p.TrackNo)?.Muted == true));
+                }
+                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(PlayedParts, TimeSpan.FromMinutes(2), passCt).ConfigureAwait(false);
+                if (passCt.IsCancellationRequested || !StartingToPlay) {
+                    return;
+                }
+                if (toProjectEnd) {
+                    playbackEndTick = doc.EndTick;
+                }
                 RenderEngine engine = new RenderEngine(doc, startTick: tick, endTick: endTick, trackNo: trackNo);
                 var (mix, trackFaders) = await Task.Run(() =>
                     engine.RenderMixdownAsync(cts, wait: false, applyMixFx: true, planner: MixPlanner)).ConfigureAwait(false);
@@ -542,6 +569,7 @@ namespace OpenUtau.Core {
 
         private void HandlePlaybackBoundary(bool hasPlaybackRange) {
             if (LoopPlayback) {
+                DocManager.Inst.FlushValidation();
                 if (hasPlaybackRange) {
                     Play(
                         DocManager.Inst.ProjectDoc,
@@ -571,7 +599,7 @@ namespace OpenUtau.Core {
         public async Task RenderMixdown(Doc.ProjectDoc doc, string exportPath, int startTick = 0, int endTick = -1) {
             var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
             try {
-                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(doc, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
+                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(() => doc.Parts, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
                 RenderEngine engine = new RenderEngine(doc, startTick, endTick);
                 var (startMs, endMs) = ExportRangeMs(doc, startTick, endTick);
                 // A throwaway planner: the export session must not clobber a live
@@ -605,7 +633,7 @@ namespace OpenUtau.Core {
             string file = "";
             var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
             try {
-                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(doc, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
+                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(() => doc.Parts, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
                 RenderEngine engine = new RenderEngine(doc, startTick, endTick);
                 var (startMs, endMs) = ExportRangeMs(doc, startTick, endTick);
                 // A throwaway planner: the export session must not clobber a live

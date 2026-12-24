@@ -376,6 +376,51 @@ namespace OpenUtau.UiTest {
             viewModel.HasRecovery = false;
         });
 
+        class SilentOutput : OpenUtau.Audio.IAudioOutput {
+            public NAudio.Wave.PlaybackState PlaybackState { get; private set; } = NAudio.Wave.PlaybackState.Stopped;
+            public int DeviceNumber => 0;
+#pragma warning disable CS0067
+            public event EventHandler? DevicesChanged;
+#pragma warning restore CS0067
+            public void SelectDevice(Guid guid, int deviceNumber) { }
+            public List<OpenUtau.Audio.AudioOutputDevice> GetOutputDevices() => new();
+            public void Init(NAudio.Wave.ISampleProvider sampleProvider) { }
+            public void Play() => PlaybackState = NAudio.Wave.PlaybackState.Playing;
+            public void Pause() => PlaybackState = NAudio.Wave.PlaybackState.Paused;
+            public void Stop() => PlaybackState = NAudio.Wave.PlaybackState.Stopped;
+            public long GetPosition() => 0;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void PlayStartsForAPartWithoutASinger(bool withNote) => WithMainWindow(nameof(PlayStartsForAPartWithoutASinger), window => {
+            var playback = PlaybackManager.Inst;
+            var previousOutput = playback.AudioOutput;
+            var output = new SilentOutput();
+            try {
+                playback.AudioOutput = output;
+                var project = Core.Format.Ustx.Create();
+                var part = new UVoicePart { trackNo = 0, Duration = 1920 };
+                if (withNote) {
+                    part.notes.Add(project.CreateNote(60, 0, 480));
+                }
+                project.parts.Add(part);
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(project)));
+                DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+                playback.PlayOrPause(0);
+                var stopwatch = Stopwatch.StartNew();
+                while (output.PlaybackState != NAudio.Wave.PlaybackState.Playing) {
+                    Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), "Play waits for phonemes that never come");
+                    Thread.Sleep(5);
+                    HeadlessUi.Flush();
+                }
+            } finally {
+                playback.StopPlayback();
+                playback.AudioOutput = previousOutput;
+            }
+        });
+
         class FakeSinger : USinger {
             readonly string name;
             readonly USingerType type;
