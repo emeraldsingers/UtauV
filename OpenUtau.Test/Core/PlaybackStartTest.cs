@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
@@ -99,5 +100,33 @@ namespace OpenUtau.Core {
             planner.GetTrackSource(0).Mix(0, buffer, 0, buffer.Length);
             Assert.Equal(0.25f, buffer[100]);
         }
+
+        class NotificationLog : ICmdSubscriber {
+            public readonly System.Collections.Concurrent.ConcurrentQueue<UCommand> Commands = new();
+            public void OnNext(UCommand cmd, bool isUndo) => Commands.Enqueue(cmd);
+        }
+
+        static void WithLog(Action<NotificationLog> test) {
+            var log = new NotificationLog();
+            DocManager.Inst.AddSubscriber(log);
+            try {
+                test(log);
+            } finally {
+                DocManager.Inst.RemoveSubscriber(log);
+            }
+        }
+
+        [Fact]
+        public void AFaultOfASupersededPassStaysQuiet() => WithLog(log => {
+            var handle = typeof(Render.RenderEngine).GetMethod("HandleRenderFaultAsync",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            void Fault(bool superseded) => ((Task)handle.Invoke(null, new object[] {
+                Task.FromException(new InvalidOperationException("fault")), new CancellationToken(superseded),
+            })!).Wait(5000);
+            Fault(superseded: true);
+            Assert.DoesNotContain(log.Commands, c => c is ErrorMessageNotification);
+            Fault(superseded: false);
+            Assert.Contains(log.Commands, c => c is ErrorMessageNotification);
+        });
     }
 }

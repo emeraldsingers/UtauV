@@ -250,11 +250,14 @@ namespace OpenUtau.Core.Render {
         private static async Task HandleRenderFaultAsync(Task renderTask, CancellationToken passCt) {
             try {
                 await renderTask.ConfigureAwait(false);
-            } catch (OperationCanceledException) when (passCt.IsCancellationRequested) {
+            } catch (Exception) when (passCt.IsCancellationRequested) {
                 // Normal cancellation when superseded or stopped.
             } catch (Exception ex) {
                 Log.Error(ex, "Failed to render.");
                 await AppSession.Current.Lanes.Ui.RunAsync(() => {
+                    if (passCt.IsCancellationRequested) {
+                        return;
+                    }
                     PlaybackManager.Inst.StopPlayback();
                     var flatEx = ex is AggregateException ae ? ae.Flatten() : null;
                     var innerEx = flatEx != null ? flatEx.InnerExceptions.ToList() : new List<Exception> { ex };
