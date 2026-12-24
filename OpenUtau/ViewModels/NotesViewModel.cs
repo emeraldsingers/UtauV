@@ -997,7 +997,12 @@ namespace OpenUtau.App.ViewModels {
                 return;
             }
             var renderer = Renderers.ResolveRenderer(trackDoc);
-            IsDiffSinger = renderer != null && renderer.SingerType == USingerType.DiffSinger;
+            var singer = string.IsNullOrEmpty(trackDoc.SingerId) ? null : SingerManager.Inst.GetSinger(trackDoc.SingerId);
+            IsDiffSinger = renderer?.SingerType == USingerType.DiffSinger
+                || singer?.SingerType == USingerType.DiffSinger;
+            if (!IsDiffSinger) {
+                IsProtectBrush = false;
+            }
         }
 
         public void DeselectNotes() {

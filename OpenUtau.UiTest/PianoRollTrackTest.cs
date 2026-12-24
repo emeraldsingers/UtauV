@@ -66,7 +66,8 @@ namespace OpenUtau.UiTest {
             }
             public override string Id => nameof(PianoRollTrackTest);
             public override string Name => nameof(PianoRollTrackTest);
-            public override USingerType SingerType => USingerType.Classic;
+            public USingerType Type = USingerType.Classic;
+            public override USingerType SingerType => Type;
             public override IList<string> SearchTerms { get; } = new List<string>();
             public override IList<USubbank> Subbanks { get; } = new List<USubbank>();
         }
@@ -731,6 +732,21 @@ namespace OpenUtau.UiTest {
                 model.ToolIndex = tool;
                 notesVm.ShowPitch = showPitch;
             }
+        });
+
+        [Fact]
+        public void TheTakeLockBrushIsOnlyForDiffSingerSingers() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var singer = (Singer)SingerManager.Inst.Singers[nameof(PianoRollTrackTest)];
+            singer.Type = USingerType.DiffSinger;
+            DocManager.Inst.ExecuteCmd(new LoadPartNotification(parts[1].Id, parts[1].Position));
+            HeadlessUi.Flush();
+            Assert.True(notesVm.IsDiffSinger);
+            notesVm.IsProtectBrush = true;
+            singer.Type = USingerType.Classic;
+            DocManager.Inst.ExecuteCmd(new LoadPartNotification(parts[0].Id, parts[0].Position));
+            HeadlessUi.Flush();
+            Assert.False(notesVm.IsDiffSinger);
+            Assert.False(notesVm.IsProtectBrush);
         });
     }
 }
