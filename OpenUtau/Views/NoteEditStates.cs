@@ -1285,17 +1285,18 @@ namespace OpenUtau.App.Views {
 
             abbr = descriptor.Abbr;
 
-            if (!vm.CurveViewModel.TryGetSelection(abbr, out var selection)) {
-                initialSelection = null;
+            initialSelection = null;
+            if (vm.NotesViewModel.PartId is not Guid pid ||
+                !DocManager.Inst.ProjectDoc.TryGetVoicePart(pid, out var partDoc)) {
                 return;
             }
-
-            initialSelection = selection;
-
-            CurveDoc? curveDoc = vm.NotesViewModel.PartId is Guid pid &&
-                DocManager.Inst.ProjectDoc.TryGetVoicePart(pid, out var partDoc)
-                ? partDoc.FindCurve(abbr)
-                : null;
+            var curveDoc = partDoc.FindCurve(abbr);
+            initialSelection = vm.CurveViewModel.TryGetSelection(abbr, out var selection)
+                ? selection
+                : BuildVisibleSelection(partDoc, curveDoc);
+            if (initialSelection == null) {
+                return;
+            }
             baseXs = curveDoc != null ? curveDoc.Xs.ToArray() : Array.Empty<int>();
             baseYs = curveDoc != null ? curveDoc.Ys.ToArray() : Array.Empty<int>();
 
@@ -1308,8 +1309,8 @@ namespace OpenUtau.App.Views {
                 return;
             }
 
-            var oldXs = curveDoc.Xs.ToArray();
-            var oldYs = curveDoc.Ys.ToArray();
+            var oldXs = curveDoc?.Xs.ToArray() ?? Array.Empty<int>();
+            var oldYs = curveDoc?.Ys.ToArray() ?? Array.Empty<int>();
             var (newXs, newYs) = BuildEditedCurve(point);
 
             if (!oldXs.SequenceEqual(newXs) || !oldYs.SequenceEqual(newYs)) {
@@ -1336,9 +1337,30 @@ namespace OpenUtau.App.Views {
             initialSelection = null;
         }
 
-        private bool CanEdit(out Guid partId, out CurveDoc curve) {
+        private CurveSelection? BuildVisibleSelection(VoicePartDoc partDoc, CurveDoc? curve) {
+            var notesVm = vm.NotesViewModel;
+            int startTick = (int)Math.Max(0, notesVm.TickOffset);
+            int endTick = Math.Min(partDoc.Duration, (int)Math.Ceiling(notesVm.TickOffset + notesVm.ViewportTicks));
+            if (endTick <= startTick) {
+                return null;
+            }
+            int ValueAt(int x) => curve?.Sample(x, descriptor.DefaultValue) ?? (int)descriptor.CustomDefaultValue;
+            var xs = new List<int>();
+            var ys = new List<int>();
+            for (int i = 0; curve != null && i < curve.Xs.Length; i++) {
+                if (startTick < curve.Xs[i] && curve.Xs[i] < endTick) {
+                    xs.Add(curve.Xs[i]);
+                    ys.Add(curve.Ys[i]);
+                }
+            }
+            var selection = new CurveSelection();
+            selection.Add(abbr, (startTick, ValueAt(startTick)), (endTick, ValueAt(endTick)), xs, ys);
+            return selection;
+        }
+
+        private bool CanEdit(out Guid partId, out CurveDoc? curve) {
             partId = Guid.Empty;
-            curve = null!;
+            curve = null;
 
             if (initialSelection == null || !initialSelection.HasValue(abbr)) {
                 return false;
@@ -1349,13 +1371,8 @@ namespace OpenUtau.App.Views {
                 return false;
             }
 
-            var targetCurve = partDoc.FindCurve(abbr);
-            if (targetCurve == null) {
-                return false;
-            }
-
             partId = pid;
-            curve = targetCurve;
+            curve = partDoc.FindCurve(abbr);
             return true;
         }
 

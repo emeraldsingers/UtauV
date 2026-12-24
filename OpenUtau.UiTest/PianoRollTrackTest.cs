@@ -748,5 +748,27 @@ namespace OpenUtau.UiTest {
             Assert.False(notesVm.IsDiffSinger);
             Assert.False(notesVm.IsProtectBrush);
         });
+
+        [Fact]
+        public void TheCurveShiftToolMovesWhatIsOnScreenWithoutASelection() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var model = ((PianoRoll)window.Content!).ViewModel;
+            DocManager.Inst.ExecuteCmd(new SelectExpressionNotification(Core.Format.Ustx.DYN, 0, true));
+            model.CurveViewModel.CurveToolIndex = 6;
+            HeadlessUi.Flush();
+            var expressions = window.GetVisualDescendants().OfType<Control>()
+                .Where(c => c.GetType().Name == "ExpressionCanvas").Last();
+            var from = expressions.TranslatePoint(new Point(expressions.Bounds.Width / 2, expressions.Bounds.Height / 2), window)!.Value;
+            int DynAt(int tick) => LivePart(parts[0].Id).FindCurve(Core.Format.Ustx.DYN)?.Sample(tick, 0) ?? 0;
+            int previous = 0;
+            for (int i = 0; i < 2; i++) {
+                window.MouseDown(from, MouseButton.Left);
+                window.MouseMove(from - new Point(0, 10), RawInputModifiers.LeftMouseButton);
+                window.MouseUp(from - new Point(0, 10), MouseButton.Left);
+                HeadlessUi.Flush();
+                model.CurveViewModel.ClearSelect();
+                Assert.True(DynAt(480) > previous, $"Drag {i} left the curve at {DynAt(480)}");
+                previous = DynAt(480);
+            }
+        });
     }
 }
