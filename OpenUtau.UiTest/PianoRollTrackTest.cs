@@ -770,5 +770,46 @@ namespace OpenUtau.UiTest {
                 previous = DynAt(480);
             }
         });
+
+        class CommandCounter : ICmdSubscriber {
+            public int Count;
+            public void OnNext(UCommand cmd, bool isUndo) {
+                if (cmd is ExpCommand) {
+                    Count++;
+                }
+            }
+        }
+
+        [Fact]
+        public void TheSmoothingBrushEditsTheCurveOncePerMove() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var model = ((PianoRoll)window.Content!).ViewModel;
+            int tool = model.ToolIndex;
+            var counter = new CommandCounter();
+            try {
+                var xs = Enumerable.Range(0, 97).Select(i => i * 5).ToArray();
+                DocManager.Inst.StartUndoGroup("test");
+                DocManager.Inst.ExecuteCmd(new MergedSetCurveCommand(parts[0].Id, Core.Format.Ustx.PITD,
+                    xs, xs.Select(x => x / 5 % 2 * 100).ToArray()));
+                DocManager.Inst.EndUndoGroup();
+                model.ToolIndex = 10;
+                HeadlessUi.Flush();
+                int Step(int tick) {
+                    var curve = LivePart(parts[0].Id).FindCurve(Core.Format.Ustx.PITD)!;
+                    return Math.Abs(curve.Sample(tick + 5, 0) - curve.Sample(tick, 0));
+                }
+                Assert.Equal(100, Step(240));
+                var at = canvas.TranslatePoint(notesVm.TickToneToPoint(240, 60), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                DocManager.Inst.AddSubscriber(counter);
+                window.MouseMove(at + new Point(1, 0), RawInputModifiers.LeftMouseButton);
+                window.MouseUp(at + new Point(1, 0), MouseButton.Left);
+                Assert.True(counter.Count is 1 or 2, $"{counter.Count} commands for a move and a release");
+                Assert.True(Step(240) < 50, $"Still {Step(240)}");
+                Assert.Equal(100, Step(400));
+            } finally {
+                DocManager.Inst.RemoveSubscriber(counter);
+                model.ToolIndex = tool;
+            }
+        });
     }
 }

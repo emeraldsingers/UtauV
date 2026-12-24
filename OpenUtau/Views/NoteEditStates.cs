@@ -2703,12 +2703,14 @@ namespace OpenUtau.App.Views {
                 newPoints.Add((baseTick, (int)Math.Round(total * kernelWeight - GetPitch(baseTick))));
                 total -= GetPitch(baseTick - kernelRadius * 5, curve);
             }
-            foreach (var (tick, pitch) in newPoints)
-                DocManager.Inst.ExecuteCmd(new SetCurveCommand(
+            var inPart = newPoints.Where(p => partDoc.ContainsTick(p.tick)).ToList();
+            if (inPart.Count > 0) {
+                DocManager.Inst.ExecuteCmd(new PasteCurveCommand(
                     partId,
                     Core.Format.Ustx.PITD,
-                    tick, pitch,
-                    tick, pitch, withinPart: true));
+                    inPart.Select(p => p.tick),
+                    inPart.Select(p => p.pitch)));
+            }
         }
     }
 
