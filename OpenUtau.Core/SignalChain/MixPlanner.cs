@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using OpenUtau.Core.SignalChain;
 using OpenUtau.Core.Util;
 
@@ -200,6 +201,32 @@ namespace OpenUtau.Core {
                             }
                         }
                     }
+                    RebuildAll();
+                }
+            }
+        }
+
+        internal void FailStalePending(ISet<(Guid partId, ulong hash)> current, ISet<Guid> unsettledParts, CancellationToken ct) {
+            lock (lockObj) {
+                if (sessionParts == null || ct.IsCancellationRequested) {
+                    return;
+                }
+                bool changed = false;
+                foreach (var ps in sessionParts) {
+                    if (unsettledParts.Contains(ps.partId)) {
+                        continue;
+                    }
+                    for (int i = 0; i < ps.samples.Count; ++i) {
+                        var spec = ps.specs[i];
+                        if (spec.hash == 0 || ps.samples[i].State != SlotState.Pending || current.Contains((ps.partId, spec.hash))) {
+                            continue;
+                        }
+                        ps.samples[i] = new SampleSlot(spec.offsetMs, spec.estimatedLengthMs, spec.channels,
+                            null, SlotState.Failed);
+                        changed = true;
+                    }
+                }
+                if (changed) {
                     RebuildAll();
                 }
             }

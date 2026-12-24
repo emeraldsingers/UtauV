@@ -77,5 +77,27 @@ namespace OpenUtau.Core {
                 Assert.False(WaitUntil(() => output.PlaybackState == PlaybackState.Playing, 300), $"attempt {i} started after Stop");
             }
         });
+
+        [Fact]
+        public void APhraseThatNoLongerExistsDoesNotHoldPlayback() {
+            var planner = new MixPlanner();
+            var (voice, wave) = (Guid.NewGuid(), Guid.NewGuid());
+            planner.BeginSession(new[] {
+                new MixPlanner.SlotSpec(voice, 0, 42, 0, 100, 1),
+                new MixPlanner.SlotSpec(wave, 1, 0, 0, 100, 1),
+            });
+            Assert.False(planner.GetTrackSource(0).IsReady(0, 4410));
+            var doc = MutableProjectBridge.FromMutable(Format.Ustx.Create());
+            CancellationTokenSource? cancellation = null;
+            new Render.RenderEngine(doc).PreRenderProject(ref cancellation!, planner);
+            Assert.True(WaitUntil(() => planner.GetTrackSource(0).IsReady(0, 4410), 5000), "Playback would wait for ever");
+            Assert.False(planner.GetTrackSource(1).IsReady(0, 4410));
+            var pcm = new float[4410];
+            Array.Fill(pcm, 0.25f);
+            planner.RegisterPcm(voice, 42, 0, 100, 1, pcm);
+            var buffer = new float[4410];
+            planner.GetTrackSource(0).Mix(0, buffer, 0, buffer.Length);
+            Assert.Equal(0.25f, buffer[100]);
+        }
     }
 }

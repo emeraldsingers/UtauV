@@ -314,6 +314,14 @@ namespace OpenUtau.Core.Render {
             try {
                 await Task.Delay(200, ct).ConfigureAwait(false);
                 var requests = PrepareRequests();
+                if (startTick == 0 && endTick == -1 && trackNo == -1) {
+                    planner.FailStalePending(
+                        requests.SelectMany(r => r.phrases.Select(p => (r.partId, p.hash))).ToHashSet(),
+                        requests.Where(r => r.phrases.Length == 0 &&
+                                doc.TryGetVoicePart(r.partId, out var part) && part.Notes.Length > 0)
+                            .Select(r => r.partId).ToHashSet(),
+                        ct);
+                }
                 await RenderRequestsAsync(requests, newCancellation, false, planner).ConfigureAwait(false);
             } catch (OperationCanceledException) when (ct.IsCancellationRequested) {
                 // Superseded by a newer pre-render pass.
