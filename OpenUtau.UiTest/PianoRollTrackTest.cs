@@ -322,6 +322,68 @@ namespace OpenUtau.UiTest {
             Assert.NotEqual(brush, theme.GetBrush("#FF1235"));
         });
 
+        class PortraitSinger : Singer {
+            readonly string portrait;
+            readonly byte[] data;
+            public readonly ManualResetEventSlim Gate = new ManualResetEventSlim();
+            public volatile bool Loading;
+            public volatile bool TimedOut;
+            public PortraitSinger(string portrait, byte[] data) {
+                this.portrait = portrait;
+                this.data = data;
+            }
+            public override string Portrait => portrait;
+            public override float PortraitOpacity => 1;
+            public override byte[] LoadPortrait() {
+                Loading = true;
+                TimedOut = !Gate.Wait(3000);
+                return data;
+            }
+        }
+
+        [Fact]
+        public void ASlowPortraitNeitherBlocksTheEditorNorReplacesALaterOne() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            static byte[] PngOf(int size) {
+                using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(size, size));
+                using var stream = new System.IO.MemoryStream();
+                bitmap.Save(stream);
+                return stream.ToArray();
+            }
+            static void WaitUntil(Func<bool> condition) {
+                var stopwatch = Stopwatch.StartNew();
+                while (!condition()) {
+                    Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), "Timed out");
+                    Thread.Sleep(5);
+                    Dispatcher.UIThread.RunJobs();
+                }
+            }
+            var slow = new PortraitSinger("slow.png", PngOf(40));
+            var next = new PortraitSinger("next.png", PngOf(20));
+            bool shown = Core.Util.Preferences.Default.ShowPortrait;
+            try {
+                Core.Util.Preferences.Default.ShowPortrait = true;
+                SingerManager.Inst.Singers[slow.Id] = slow;
+                DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+                WaitUntil(() => slow.Loading);
+
+                SingerManager.Inst.Singers[next.Id] = next;
+                DocManager.Inst.ExecuteCmd(new ValidateProjectNotification());
+                next.Gate.Set();
+                WaitUntil(() => notesVm.Portrait != null);
+                Assert.False(slow.TimedOut, "The editor waited for the slow portrait");
+                Assert.Equal(20, notesVm.Portrait!.PixelSize.Width);
+
+                slow.Gate.Set();
+                Thread.Sleep(200);
+                HeadlessUi.Flush();
+                Assert.Equal(20, notesVm.Portrait!.PixelSize.Width);
+            } finally {
+                slow.Gate.Set();
+                next.Gate.Set();
+                Core.Util.Preferences.Default.ShowPortrait = shown;
+            }
+        });
+
         [Fact]
         public void RainbowColorsThePhonemes() => WithPianoRoll((window, notesVm, canvas, parts) => {
             var phonemes = window.GetVisualDescendants().OfType<Control>().Single(c => c.GetType().Name == "PhonemeCanvas");

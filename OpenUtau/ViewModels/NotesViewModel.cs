@@ -191,6 +191,8 @@ namespace OpenUtau.App.ViewModels {
         private double playbackVerticalFollowVirtual = double.NaN;
         private double playbackVerticalFollowApplied;
         private string? portraitSource;
+        private string? portraitPending;
+        private int portraitGeneration;
         private readonly object portraitLock = new object();
         private int userSnapDiv = -2;
         private int userKey => DocManager.Inst.ProjectDoc.Key;
@@ -698,8 +700,7 @@ namespace OpenUtau.App.ViewModels {
                 doc.GetTrackByNo(partDoc.TrackNo) is not { } trackDoc) {
                 lock (portraitLock) {
                     DisposeAvatars();
-                    DisposePortraits();
-                    portraitSource = null;
+                    UnloadPortraits();
                 }
                 return;
             }
@@ -729,44 +730,56 @@ namespace OpenUtau.App.ViewModels {
             }
             if (singer == null || string.IsNullOrEmpty(singer.Portrait) || !Preferences.Default.ShowPortrait || Preferences.Default.LowPerformanceMode) {
                 lock (portraitLock) {
-                    DisposePortraits();
-                    portraitSource = null;
+                    UnloadPortraits();
                 }
                 return;
             }
-            if (portraitSource != singer.Portrait) {
+            if (portraitSource != singer.Portrait && portraitPending != singer.Portrait) {
+                int generation;
                 lock (portraitLock) {
-                    DisposePortraits();
-                    portraitSource = null;
+                    UnloadPortraits();
+                    portraitPending = singer.Portrait;
+                    generation = portraitGeneration;
                 }
                 PortraitMask = new SolidColorBrush(Avalonia.Media.Colors.White, singer.PortraitOpacity);
                 Task.Run(() => {
-                    lock (portraitLock) {
-                        try {
-                            var portraitData = singer.LoadPortrait();
-                            if (portraitData == null) {
-                                DisposePortraits();
-                                portraitSource = null;
-                            } else {
-                                using (var stream = new MemoryStream(portraitData)) {
-                                    basePortrait = ResizePortrait(new Bitmap(stream), singer.PortraitHeight);
-                                }
-                                LoadLipSyncPortraits(singer);
-                                currentVowel = null;
-                                Portrait = basePortrait;
-                                portraitSource = singer.Portrait;
+                    Bitmap? portrait = null;
+                    var lipSyncPortraits = new Dictionary<string, Bitmap>();
+                    try {
+                        var portraitData = singer.LoadPortrait();
+                        if (portraitData != null) {
+                            using (var stream = new MemoryStream(portraitData)) {
+                                portrait = ResizePortrait(new Bitmap(stream), singer.PortraitHeight);
                             }
-                        } catch (Exception e) {
+                            LoadLipSyncPortraits(singer, lipSyncPortraits);
+                        }
+                    } catch (Exception e) {
+                        Log.Error(e, $"Failed to load Portrait {singer.Portrait}");
+                    }
+                    lock (portraitLock) {
+                        if (generation != portraitGeneration) {
+                            portrait?.Dispose();
+                            foreach (var bmp in lipSyncPortraits.Values) {
+                                bmp.Dispose();
+                            }
+                            return;
+                        }
+                        portraitPending = null;
+                        if (portrait != null) {
                             DisposePortraits();
-                            portraitSource = null;
-                            Log.Error(e, $"Failed to load Portrait {singer.Portrait}");
+                            basePortrait = portrait;
+                            foreach (var pair in lipSyncPortraits) {
+                                lipSyncBitmaps[pair.Key] = pair.Value;
+                            }
+                            Portrait = basePortrait;
+                            portraitSource = singer.Portrait;
                         }
                     }
                 });
             }
         }
 
-        private void LoadLipSyncPortraits(USinger singer) {
+        private void LoadLipSyncPortraits(USinger singer, Dictionary<string, Bitmap> bitmaps) {
             var map = singer.LipSyncPortraits;
             if (map == null || map.Count == 0) {
                 return;
@@ -776,7 +789,7 @@ namespace OpenUtau.App.ViewModels {
                     var data = singer.LoadLipSyncPortrait(key);
                     if (data != null) {
                         using var stream = new MemoryStream(data);
-                        lipSyncBitmaps[key] = ResizePortrait(new Bitmap(stream), singer.PortraitHeight);
+                        bitmaps[key] = ResizePortrait(new Bitmap(stream), singer.PortraitHeight);
                     }
                 } catch (Exception e) {
                     Log.Error(e, $"Failed to load lipsync portrait '{key}' for {singer.Name}");
@@ -800,6 +813,13 @@ namespace OpenUtau.App.ViewModels {
                     Log.Error(e, $"Failed to load lipsync avatar '{key}' for {singer.Name}");
                 }
             }
+        }
+
+        private void UnloadPortraits() {
+            portraitGeneration++;
+            portraitPending = null;
+            portraitSource = null;
+            DisposePortraits();
         }
 
         private void DisposePortraits() {
