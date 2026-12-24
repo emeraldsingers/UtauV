@@ -314,6 +314,15 @@ namespace OpenUtau.UiTest {
         }, AdjacentParts);
 
         [Fact]
+        public void SingerThemesReuseTheirBrushes() => HeadlessUi.Run(() => {
+            var theme = new OpenUtau.Colors.CustomSingerTheme.SingerThemeYaml();
+            var brush = theme.GetBrush("#FF1234");
+            Assert.Equal(Avalonia.Media.Color.Parse("#FF1234"), ((Avalonia.Media.ISolidColorBrush)brush).Color);
+            Assert.Equal(brush, theme.GetBrush("#FF1234"));
+            Assert.NotEqual(brush, theme.GetBrush("#FF1235"));
+        });
+
+        [Fact]
         public void RainbowColorsThePhonemes() => WithPianoRoll((window, notesVm, canvas, parts) => {
             var phonemes = window.GetVisualDescendants().OfType<Control>().Single(c => c.GetType().Name == "PhonemeCanvas");
             int Vivid() => PixelsOf(window, phonemes).Count(c =>

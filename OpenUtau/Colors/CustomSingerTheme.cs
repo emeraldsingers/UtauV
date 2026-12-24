@@ -5,6 +5,7 @@ using System.Text;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using OpenUtau.Core;
 using OpenUtau.Core.Util;
 using Serilog;
@@ -150,7 +151,7 @@ namespace OpenUtau.Colors {
 
             public IBrush GetBrush(string colorHex) {
                 if (Color.TryParse(colorHex, out var color)) {
-                    return new SolidColorBrush(color);
+                    return new ImmutableSolidColorBrush(color);
                 }
                 return Brushes.White; // fallback
             }
