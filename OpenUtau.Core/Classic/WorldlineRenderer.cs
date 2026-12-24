@@ -85,11 +85,7 @@ namespace OpenUtau.Classic {
             progress.Complete(0, progressInfo);
             var cacheLock = Renderers.GetCacheLock(wavPath);
             lock (cacheLock) {
-                if (File.Exists(wavPath)) {
-                    using (var waveStream = Wave.OpenFile(wavPath)) {
-                        result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
-                    }
-                }
+                result.samples = Wave.TryReadCache(wavPath);
             }
             if (result.samples == null) {
                 var phraseSynth = new Worldline.PhraseSynthV2(44100, hopSize, 2048, useHnsep: version == 11);

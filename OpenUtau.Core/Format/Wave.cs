@@ -95,7 +95,6 @@ namespace OpenUtau.Core.Format {
 
         /// <summary>Writes a 44.1 kHz mono float buffer as a 16-bit WAV — the renderer cache file format.</summary>
         public static void WriteMono16Wav(string path, float[] samples) {
-            using var writer = new WaveFileWriter(path, new WaveFormat(44100, 16, 1));
             var pcm = new byte[samples.Length * 2];
             for (int i = 0; i < samples.Length; ++i) {
                 float v = samples[i];
@@ -109,7 +108,29 @@ namespace OpenUtau.Core.Format {
                 pcm[i * 2] = (byte)(s & 0xFF);
                 pcm[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
             }
-            writer.Write(pcm, 0, pcm.Length);
+            string partial = $"{path}.{Guid.NewGuid():N}.tmp";
+            try {
+                using (var writer = new WaveFileWriter(partial, new WaveFormat(44100, 16, 1))) {
+                    writer.Write(pcm, 0, pcm.Length);
+                }
+                File.Move(partial, path, true);
+            } finally {
+                File.Delete(partial);
+            }
+        }
+
+        public static float[] TryReadCache(string path) {
+            if (!File.Exists(path)) {
+                return null;
+            }
+            try {
+                using var waveStream = OpenFile(path);
+                var samples = GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
+                return samples.Length > 0 ? samples : null;
+            } catch (Exception e) {
+                Log.Error(e, $"Failed to read cache file: {path}");
+                return null;
+            }
         }
 
         public static float[] GetSamples(ISampleProvider sampleProvider) {
