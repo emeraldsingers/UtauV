@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Immutable;
 using System.Threading.Tasks;
 using OpenUtau.Core.Doc;
@@ -37,6 +38,14 @@ namespace OpenUtau.Core {
                 expected[s] = Curve(Vibrato(s));
             }
             Parallel.For(0, 800, i => Assert.Equal(expected[i % 8], Curve(Vibrato(i % 8))));
+        }
+
+        [Fact]
+        public void NewNotesHaveTheirOwnVariation() {
+            var seeds = Enumerable.Range(0, 8)
+                .Select(i => NoteDoc.CreateDefault(60, i * 480, 480, "a").Vibrato.VariationSeed)
+                .ToHashSet();
+            Assert.True(seeds.Count > 1);
         }
     }
 }

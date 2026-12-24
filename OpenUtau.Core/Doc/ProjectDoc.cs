@@ -588,7 +588,7 @@ namespace OpenUtau.Core.Doc {
                 Tuning: 0,
                 Lyric: lyric ?? Util.NotePresets.Default.DefaultLyric,
                 Pitch: PitchDoc.CreateDefault(),
-                Vibrato: VibratoDoc.CreateDefault(duration),
+                Vibrato: VibratoDoc.CreateDefault(duration) with { VariationSeed = Random.Shared.Next() },
                 PhonemizerOverride: null,
                 PhonemeExpressions: ImmutableArray<NoteExpressionDoc>.Empty,
                 PhonemeOverrides: ImmutableArray<PhonemeOverrideDoc>.Empty);
