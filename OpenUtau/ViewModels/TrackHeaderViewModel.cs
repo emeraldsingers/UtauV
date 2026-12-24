@@ -37,6 +37,8 @@ namespace OpenUtau.App.ViewModels {
         readonly List<MenuItemViewModel> teamMenuItems = new();
         readonly Dictionary<USingerType, MenuItemViewModel> groupMenuItems = new();
         private Bitmap? baseAvatar;
+        private USinger? avatarSinger;
+        private byte[]? avatarData;
         private readonly Dictionary<string, Bitmap> lipSyncAvatars = new Dictionary<string, Bitmap>();
         private readonly object avatarLock = new object();
         private readonly LipSyncBlender avatarBlender;
@@ -500,7 +502,16 @@ namespace OpenUtau.App.ViewModels {
 
         public void RefreshAvatar() {
             var singer = Singer;
+            var data = singer?.AvatarData;
+            if (Avatar != null && ReferenceEquals(singer, avatarSinger) && ReferenceEquals(data, avatarData)) {
+                if (!PlaybackClock.IsActive && currentAvatarVowel != null) {
+                    UpdateAvatarLipSync(DocManager.Inst.playPosTick);
+                }
+                return;
+            }
             lock (avatarLock) {
+                avatarSinger = singer;
+                avatarData = data;
                 avatarBlender.Reset();
                 Avatar = null;
                 baseAvatar?.Dispose();
@@ -511,12 +522,12 @@ namespace OpenUtau.App.ViewModels {
                 lipSyncAvatars.Clear();
                 lipSyncLoaded = false;
                 currentAvatarVowel = null;
-                if (singer == null || singer.AvatarData == null) {
+                if (data == null) {
                     Avatar = new RenderTargetBitmap(new PixelSize(1, 1));
                     return;
                 }
                 try {
-                    using var stream = new MemoryStream(singer.AvatarData);
+                    using var stream = new MemoryStream(data);
                     baseAvatar = new Bitmap(stream).CreateScaledBitmap(new PixelSize(100, 100));
                     Avatar = baseAvatar;
                 } catch (Exception e) {

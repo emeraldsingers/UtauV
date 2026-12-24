@@ -180,6 +180,8 @@ namespace OpenUtau.App.ViewModels {
         private Bitmap? basePortrait;
         private readonly Dictionary<string, Bitmap> lipSyncBitmaps = new Dictionary<string, Bitmap>();
         private Bitmap? baseAvatar;
+        private USinger? avatarSinger;
+        private byte[]? avatarData;
         private readonly Dictionary<string, Bitmap> lipSyncAvatarBitmaps = new Dictionary<string, Bitmap>();
         private string? currentVowel;
         private readonly LipSyncBlender portraitBlender;
@@ -704,19 +706,24 @@ namespace OpenUtau.App.ViewModels {
             var singer = !string.IsNullOrEmpty(trackDoc.SingerId)
                 ? SingerManager.Inst.GetSinger(trackDoc.SingerId)
                 : null;
-            lock (portraitLock) {
-                DisposeAvatars();
-                if (singer != null && singer.AvatarData != null && Preferences.Default.ShowIcon) {
-                    try {
-                        using (var stream = new MemoryStream(singer.AvatarData)) {
-                            baseAvatar = new Bitmap(stream);
+            var data = Preferences.Default.ShowIcon ? singer?.AvatarData : null;
+            if (!ReferenceEquals(data, avatarData) || data != null && !ReferenceEquals(singer, avatarSinger)) {
+                lock (portraitLock) {
+                    DisposeAvatars();
+                    if (singer != null && data != null) {
+                        try {
+                            using (var stream = new MemoryStream(data)) {
+                                baseAvatar = new Bitmap(stream);
+                            }
+                            LoadLipSyncAvatars(singer);
+                            currentVowel = null;
+                            Avatar = baseAvatar;
+                            avatarSinger = singer;
+                            avatarData = data;
+                        } catch (Exception e) {
+                            DisposeAvatars();
+                            Log.Error(e, $"Failed to load Avatar {singer.Avatar}");
                         }
-                        LoadLipSyncAvatars(singer);
-                        currentVowel = null;
-                        Avatar = baseAvatar;
-                    } catch (Exception e) {
-                        DisposeAvatars();
-                        Log.Error(e, $"Failed to load Avatar {singer.Avatar}");
                     }
                 }
             }
@@ -736,12 +743,12 @@ namespace OpenUtau.App.ViewModels {
                 Task.Run(() => {
                     lock (portraitLock) {
                         try {
-                            var data = singer.LoadPortrait();
-                            if (data == null) {
+                            var portraitData = singer.LoadPortrait();
+                            if (portraitData == null) {
                                 DisposePortraits();
                                 portraitSource = null;
                             } else {
-                                using (var stream = new MemoryStream(data)) {
+                                using (var stream = new MemoryStream(portraitData)) {
                                     basePortrait = ResizePortrait(new Bitmap(stream), singer.PortraitHeight);
                                 }
                                 LoadLipSyncPortraits(singer);
@@ -809,6 +816,8 @@ namespace OpenUtau.App.ViewModels {
 
         private void DisposeAvatars() {
             avatarBlender.Reset();
+            avatarSinger = null;
+            avatarData = null;
             Avatar = null;
             baseAvatar?.Dispose();
             baseAvatar = null;
@@ -1698,6 +1707,9 @@ namespace OpenUtau.App.ViewModels {
                         }
                     }
                 } else if (cmd is ValidateProjectNotification || cmd is SingersRefreshedNotification) {
+                    if (cmd is SingersRefreshedNotification) {
+                        avatarData = null;
+                    }
                     if (PartId is Guid openPartId) {
                         if (!DocManager.Inst.ProjectDoc.TryGetVoicePart(openPartId, out _)) {
                             ClearActiveCurvePreview();

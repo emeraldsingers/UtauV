@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using OpenUtau.App.Controls;
 using OpenUtau.App.ViewModels;
@@ -65,7 +66,14 @@ namespace OpenUtau.UiTest {
                 } finally {
                     HeadlessUi.Flush();
                     HeadlessUi.SaveScreenshot(window, name);
+                    DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(Core.Format.Ustx.Create())));
+                    var stopwatch = Stopwatch.StartNew();
+                    while (!DocManager.Inst.FlushHistoryAsync().IsCompleted && stopwatch.Elapsed < TimeSpan.FromSeconds(10)) {
+                        Thread.Sleep(5);
+                        HeadlessUi.Flush();
+                    }
                     window.Close();
+                    Preferences.Default.RecoveryPath = string.Empty;
                 }
             });
         }
@@ -205,6 +213,70 @@ namespace OpenUtau.UiTest {
             public override USingerType SingerType => type;
             public override IList<string> SearchTerms { get; } = new List<string>();
         }
+
+        class AvatarSinger : FakeSinger {
+            byte[] avatar;
+            public AvatarSinger(string name, byte[] avatar) : base(name) {
+                this.avatar = avatar;
+                loaded = true;
+            }
+            public override byte[] AvatarData => avatar;
+            public void ReplaceAvatar(byte[] data) => avatar = data;
+        }
+
+        static byte[] PngOf(int size) {
+            using var bitmap = new RenderTargetBitmap(new PixelSize(size, size));
+            using var stream = new System.IO.MemoryStream();
+            bitmap.Save(stream);
+            return stream.ToArray();
+        }
+
+        [Fact]
+        public void MixingATrackDoesNotDecodeTheAvatarsAgain() => WithMainWindow(nameof(MixingATrackDoesNotDecodeTheAvatarsAgain), window => {
+            var singers = new[] { new AvatarSinger("Avatar Singer A", PngOf(64)), new AvatarSinger("Avatar Singer B", PngOf(32)) };
+            try {
+                foreach (var singer in singers) {
+                    SingerManager.Inst.Singers[singer.Id] = singer;
+                }
+                var project = Core.Format.Ustx.Create();
+                project.tracks.Clear();
+                for (int i = 0; i < 2; i++) {
+                    project.tracks.Add(new UTrack($"Track {i}") { TrackNo = i, singer = singers[i].Id, Singer = singers[i] });
+                }
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(project)));
+                ViewModelOf(window).Page = 1;
+                HeadlessUi.Flush();
+                HeadlessUi.Errors.Clear();
+                var tracks = DocManager.Inst.ProjectDoc.Tracks;
+                Bitmap?[] Avatars() => window.GetVisualDescendants().OfType<TrackHeader>()
+                    .Select(header => (TrackHeaderViewModel)header.DataContext!)
+                    .OrderBy(header => header.TrackNo).Select(header => header.Avatar).ToArray();
+                var before = Avatars();
+                Assert.Equal(2, before.Length);
+                Assert.All(before, avatar => Assert.Equal(100, avatar!.PixelSize.Width));
+
+                void Edit(UCommand command) {
+                    DocManager.Inst.StartUndoGroup("test");
+                    DocManager.Inst.ExecuteCmd(command);
+                    DocManager.Inst.EndUndoGroup();
+                    HeadlessUi.Flush();
+                }
+                Edit(new SetTrackVolumeCommand(tracks[0].Id, -3));
+                Edit(new SetTrackPanCommand(tracks[1].Id, 20));
+                Assert.Equal(before, Avatars());
+
+                singers[1].ReplaceAvatar(PngOf(48));
+                Edit(new SetTrackVolumeCommand(tracks[0].Id, -4));
+                var reloaded = Avatars();
+                Assert.Same(before[0], reloaded[0]);
+                Assert.NotSame(before[1], reloaded[1]);
+                Assert.Equal(100, reloaded[1]!.PixelSize.Width);
+            } finally {
+                foreach (var singer in singers) {
+                    SingerManager.Inst.Singers.Remove(singer.Id);
+                }
+            }
+        });
 
         // Adds singers that aren't loadable, so the test must not select them.
         static void WithFakeSingers(int count, IEnumerable<int> favorites, IEnumerable<int> recents, Action<List<FakeSinger>> test) {
