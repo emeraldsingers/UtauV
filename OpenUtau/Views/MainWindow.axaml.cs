@@ -2671,7 +2671,7 @@ namespace OpenUtau.App.Views {
             }
             PlaybackManager.Inst.StopPlayback();
             Preferences.Default.MainWindowSize.Set(Width, Height, Position.X, Position.Y, (int)WindowState);
-            Preferences.Default.RecoveryPath = string.Empty;
+            Preferences.Default.RecoveryPath = viewModel.HasRecovery ? viewModel.RecoveryPath : string.Empty;
             Preferences.Save();
         }
 

@@ -362,6 +362,20 @@ namespace OpenUtau.UiTest {
             }
         });
 
+        [Theory]
+        [InlineData(true, "lost.ustx.history")]
+        [InlineData(false, "")]
+        public void ClosingKeepsAnUnansweredRecoveryOffer(bool offered, string kept) => WithMainWindow(nameof(ClosingKeepsAnUnansweredRecoveryOffer), window => {
+            var viewModel = ViewModelOf(window);
+            viewModel.RecoveryPath = "lost.ustx.history";
+            viewModel.HasRecovery = offered;
+            Preferences.Default.RecoveryPath = "newer.ustx.history";
+            typeof(MainWindow).GetMethod("FinishClosingCleanup",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, null);
+            Assert.Equal(kept, Preferences.Default.RecoveryPath);
+            viewModel.HasRecovery = false;
+        });
+
         class FakeSinger : USinger {
             readonly string name;
             readonly USingerType type;

@@ -204,10 +204,10 @@ namespace OpenUtau.App.ViewModels {
                     RecoveryPath = recPath;
                     RecoveryString = ThemeManager.GetString("dialogs.recovery") + "\n" + recPath;
                     HasRecovery = true;
-                    return;
+                } else {
+                    Preferences.Default.RecoveryPath = string.Empty;
+                    Preferences.Save();
                 }
-                Preferences.Default.RecoveryPath = string.Empty;
-                Preferences.Save();
             }
 
             var args = Environment.GetCommandLineArgs();
