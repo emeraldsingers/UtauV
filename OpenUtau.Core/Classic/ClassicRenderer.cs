@@ -74,20 +74,26 @@ namespace OpenUtau.Classic {
                 MaxDegreeOfParallelism = maxParallelism
             }, body: item => {
                     if (!cancellation.IsCancellationRequested && !File.Exists(item.outputFile)) {
-                        if (!(item.resampler is WorldlineResampler or HifisamplerResampler)) {
+                        bool usesTemp = !(item.resampler is WorldlineResampler or HifisamplerResampler);
+                        if (usesTemp) {
                             VoicebankFiles.Inst.CopySourceTemp(item.inputFile, item.inputTemp, item.resampler);
                         }
-                        if (!item.phone.direct) {
-                            lock (Renderers.GetCacheLock(item.outputFile)) {
-                                item.resampler.DoResamplerReturnsFile(item, Log.Logger);
+                        bool succeeded = false;
+                        try {
+                            if (!item.phone.direct) {
+                                lock (Renderers.GetCacheLock(item.outputFile)) {
+                                    item.resampler.DoResamplerReturnsFile(item, Log.Logger);
+                                }
+                                if (!File.Exists(item.outputFile)) {
+                                    item.phrase.timeAxis.TickPosToBarBeat(item.phrase.position + item.phone.position, out int bar, out int beat, out int tick);
+                                    throw new InvalidDataException($"{item.resampler} failed to resample \"{item.phone.phoneme}\" at {bar}:{beat}.{string.Format("{0:000}", tick)}");
+                                }
                             }
-                            if (!File.Exists(item.outputFile)) {
-                                item.phrase.timeAxis.TickPosToBarBeat(item.phrase.position + item.phone.position, out int bar, out int beat, out int tick);
-                                throw new InvalidDataException($"{item.resampler} failed to resample \"{item.phone.phoneme}\" at {bar}:{beat}.{string.Format("{0:000}", tick)}");
+                            succeeded = true;
+                        } finally {
+                            if (usesTemp) {
+                                VoicebankFiles.Inst.CopyBackMetaFiles(item.inputFile, item.inputTemp, item.resampler, succeeded);
                             }
-                        }
-                        if (!(item.resampler is WorldlineResampler or HifisamplerResampler)) {
-                            VoicebankFiles.Inst.CopyBackMetaFiles(item.inputFile, item.inputTemp, item.resampler);
                         }
                     }
                     progress.Complete(1, $"Track {trackNo + 1}: {item.resampler} \"{item.phone.phoneme}\"");
@@ -121,13 +127,19 @@ namespace OpenUtau.Classic {
                 }
             }
             if (result.samples == null) {
-                foreach (var item in resamplerItems) {
-                    VoicebankFiles.Inst.CopySourceTemp(item.inputFile, item.inputTemp, item.resampler);
-                }
-                var wavtool = ToolsManager.Inst.GetWavtool(phrase.wavtool);
-                result.samples = wavtool.Concatenate(resamplerItems, wavPath, cancellation);
-                foreach (var item in resamplerItems) {
-                    VoicebankFiles.Inst.CopyBackMetaFiles(item.inputFile, item.inputTemp, item.resampler);
+                var copied = new List<ResamplerItem>();
+                try {
+                    foreach (var item in resamplerItems) {
+                        VoicebankFiles.Inst.CopySourceTemp(item.inputFile, item.inputTemp, item.resampler);
+                        copied.Add(item);
+                    }
+                    var wavtool = ToolsManager.Inst.GetWavtool(phrase.wavtool);
+                    result.samples = wavtool.Concatenate(resamplerItems, wavPath, cancellation);
+                } finally {
+                    bool succeeded = result.samples?.Length > 0;
+                    foreach (var item in copied) {
+                        VoicebankFiles.Inst.CopyBackMetaFiles(item.inputFile, item.inputTemp, item.resampler, succeeded);
+                    }
                 }
             }
             progress.Complete(phrase.phones.Length, progressInfo);

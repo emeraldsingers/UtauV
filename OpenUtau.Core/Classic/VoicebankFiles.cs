@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -13,6 +14,8 @@ using Serilog;
 
 namespace OpenUtau.Classic {
     public class VoicebankFiles : Core.Util.SingletonBase<VoicebankFiles> {
+        private readonly ConcurrentDictionary<string, int> tempUsers = new ConcurrentDictionary<string, int>();
+
         public string GetSourceTempPath(string singerId, UOto oto, string ext = null) {
             if (string.IsNullOrEmpty(ext)) {
                 ext = Path.GetExtension(oto.File);
@@ -30,13 +33,23 @@ namespace OpenUtau.Classic {
                 DecodeOrStamp(source, temp);
                 var metaFiles = GetMetaFiles(source, temp, resampler);
                 metaFiles.ForEach(t => CopyOrStamp(t.Item1, t.Item2, false));
+                tempUsers.AddOrUpdate(temp, 1, (_, count) => count + 1);
             }
         }
 
-        public void CopyBackMetaFiles(string source, string temp, IResampler resampler) {
+        public void CopyBackMetaFiles(string source, string temp, IResampler resampler, bool succeeded = true) {
             lock (Renderers.GetCacheLock(temp)) {
+                if (tempUsers.AddOrUpdate(temp, 0, (_, count) => Math.Max(0, count - 1)) > 0) {
+                    return;
+                }
                 var metaFiles = GetMetaFiles(source, temp, resampler);
-                metaFiles.ForEach(t => CopyOrStamp(t.Item2, t.Item1, false));
+                foreach (var (original, copy) in metaFiles) {
+                    if (succeeded) {
+                        CopyOrStamp(copy, original, false);
+                    } else if (!File.Exists(original)) {
+                        File.Delete(copy);
+                    }
+                }
             }
         }
 
@@ -95,7 +108,13 @@ namespace OpenUtau.Classic {
                 }
             } else if (!File.Exists(dest)) {
                 Log.Verbose($"Copy {source} to {dest}");
-                File.Copy(source, dest);
+                string partial = $"{dest}.{Guid.NewGuid():N}.tmp";
+                try {
+                    File.Copy(source, partial);
+                    File.Move(partial, dest);
+                } finally {
+                    File.Delete(partial);
+                }
             }
         }
 
