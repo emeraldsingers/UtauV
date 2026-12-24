@@ -569,8 +569,8 @@ namespace OpenUtau.Core {
 
         // Exporting mixdown
         public async Task RenderMixdown(Doc.ProjectDoc doc, string exportPath, int startTick = 0, int endTick = -1) {
+            var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
             try {
-                var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
                 await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(doc, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
                 RenderEngine engine = new RenderEngine(doc, startTick, endTick);
                 var (startMs, endMs) = ExportRangeMs(doc, startTick, endTick);
@@ -579,6 +579,7 @@ namespace OpenUtau.Core {
                 var planner = new MixPlanner();
                 var (projectMix, _) = await Task.Run(() =>
                     engine.RenderMixdownAsync(cts, wait: true, applyMixFx: true, planner)).ConfigureAwait(false);
+                cts.Token.ThrowIfCancellationRequested();
                 DocManager.Inst.Post(new ProgressBarNotification(0, $"Exporting to {exportPath}."));
 
                 await Execution.AppSession.Current.Lanes.Io.RunAsync(() => {
@@ -586,6 +587,8 @@ namespace OpenUtau.Core {
                     WaveFileWriter.CreateWaveFile16(exportPath, new ExportAdapter(projectMix, startMs, endMs));
                 }).ConfigureAwait(false);
                 DocManager.Inst.Post(new ProgressBarNotification(0, $"Exported to {exportPath}."));
+            } catch (OperationCanceledException) when (cts.IsCancellationRequested) {
+                DocManager.Inst.Post(new ProgressBarNotification(0, "Export cancelled."));
             } catch (IOException ioe) {
                 var customEx = new MessageCustomizableException($"Failed to export {exportPath}.", $"<translate:errors.failed.export>: {exportPath}", ioe);
                 DocManager.Inst.Post(new ErrorMessageNotification(customEx));
@@ -600,8 +603,8 @@ namespace OpenUtau.Core {
         // Exporting each tracks
         public async Task RenderToFiles(Doc.ProjectDoc doc, string exportPath, int startTick = 0, int endTick = -1) {
             string file = "";
+            var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
             try {
-                var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
                 await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(doc, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
                 RenderEngine engine = new RenderEngine(doc, startTick, endTick);
                 var (startMs, endMs) = ExportRangeMs(doc, startTick, endTick);
@@ -611,6 +614,7 @@ namespace OpenUtau.Core {
                 var trackMixes = await Task.Run(() =>
                     engine.RenderTracksAsync(cts, planner)).ConfigureAwait(false);
                 for (int i = 0; i < trackMixes.Count; ++i) {
+                    cts.Token.ThrowIfCancellationRequested();
                     if (trackMixes[i] == null || i >= doc.Tracks.Length || doc.Tracks[i].Muted) {
                         continue;
                     }
@@ -625,6 +629,8 @@ namespace OpenUtau.Core {
                     }).ConfigureAwait(false);
                     DocManager.Inst.Post(new ProgressBarNotification(0, $"Exported to {trackFile}."));
                 }
+            } catch (OperationCanceledException) when (cts.IsCancellationRequested) {
+                DocManager.Inst.Post(new ProgressBarNotification(0, "Export cancelled."));
             } catch (IOException ioe) {
                 var customEx = new MessageCustomizableException($"Failed to export {file}.", $"<translate:errors.failed.export>: {file}", ioe);
                 DocManager.Inst.Post(new ErrorMessageNotification(customEx));

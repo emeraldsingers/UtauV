@@ -156,5 +156,16 @@ namespace OpenUtau.Core {
             Assert.True(export.Wait(10000));
             Assert.True(System.IO.File.Exists(path));
         });
+
+        [Fact]
+        public void ACancelledExportWritesNothingAndReportsNoError() => WithStalePhonemes((doc, state, path) => WithLog(log => {
+            var export = Task.Run(() => PlaybackManager.Inst.RenderMixdown(doc, path));
+            Assert.False(export.Wait(200));
+            PlaybackManager.Inst.CancelAllRenders();
+            Assert.True(export.Wait(10000));
+            Assert.False(System.IO.File.Exists(path));
+            Assert.DoesNotContain(log.Commands, c => c is ErrorMessageNotification);
+            Assert.Contains(log.Commands, c => c is ProgressBarNotification { Info: "Export cancelled." });
+        }));
     }
 }
