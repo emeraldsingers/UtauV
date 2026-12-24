@@ -128,5 +128,33 @@ namespace OpenUtau.Core {
             Fault(superseded: false);
             Assert.Contains(log.Commands, c => c is ErrorMessageNotification);
         });
+
+        static void WithStalePhonemes(Action<ProjectDoc, WorkGraph.PartPhonemeState, string> test) {
+            var workGraph = Execution.AppSession.Current.WorkGraph;
+            bool background = workGraph.BackgroundDocWorkerEnabled;
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid() + ".wav");
+            var project = Format.Ustx.Create();
+            project.parts.Add(new Ustx.UVoicePart { trackNo = 0, Duration = 480 });
+            var doc = MutableProjectBridge.FromMutable(project);
+            try {
+                workGraph.BackgroundDocWorkerEnabled = true;
+                var state = workGraph.GetOrCreatePartState(doc.Parts[0].Id);
+                state.NotesTimestamp = 1;
+                test(doc, state, path);
+            } finally {
+                workGraph.BackgroundDocWorkerEnabled = background;
+                workGraph.ClearAll();
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void ExportWaitsForPhonemizers() => WithStalePhonemes((doc, state, path) => {
+            var export = Task.Run(() => PlaybackManager.Inst.RenderMixdown(doc, path));
+            Assert.False(export.Wait(500), "Exported without the part that is being phonemized");
+            state.PhonemesTimestamp = 1;
+            Assert.True(export.Wait(10000));
+            Assert.True(System.IO.File.Exists(path));
+        });
     }
 }

@@ -571,6 +571,7 @@ namespace OpenUtau.Core {
         public async Task RenderMixdown(Doc.ProjectDoc doc, string exportPath, int startTick = 0, int endTick = -1) {
             try {
                 var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
+                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(doc, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
                 RenderEngine engine = new RenderEngine(doc, startTick, endTick);
                 var (startMs, endMs) = ExportRangeMs(doc, startTick, endTick);
                 // A throwaway planner: the export session must not clobber a live
@@ -601,6 +602,7 @@ namespace OpenUtau.Core {
             string file = "";
             try {
                 var cts = Execution.WorkLanes.SwapCancellation(ref exportCancellation);
+                await Execution.AppSession.Current.WorkGraph.WaitPhonemesAsync(doc, TimeSpan.FromMinutes(2), cts.Token).ConfigureAwait(false);
                 RenderEngine engine = new RenderEngine(doc, startTick, endTick);
                 var (startMs, endMs) = ExportRangeMs(doc, startTick, endTick);
                 // A throwaway planner: the export session must not clobber a live

@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Serilog;
 using OpenUtau.Api;
@@ -175,6 +176,21 @@ namespace OpenUtau.Core.WorkGraph {
             if (phraseGates.TryGetValue(partId, out var gate)) {
                 gate.MarkCompleted(generation);
             }
+        }
+
+        internal async Task WaitPhonemesAsync(ProjectDoc doc, TimeSpan timeout, CancellationToken ct) {
+            if (!BackgroundDocWorkerEnabled) {
+                return;
+            }
+            var watch = Stopwatch.StartNew();
+            while (doc.Parts.Any(p => partStates.TryGetValue(p.Id, out var state) && !state.PhonemesUpToDate)) {
+                if (watch.Elapsed > timeout) {
+                    Log.Warning("Exporting while phonemizers are still running.");
+                    return;
+                }
+                await Task.Delay(20, ct).ConfigureAwait(false);
+            }
+            await session.Lanes.Ui.RunAsync(() => { }, ct).ConfigureAwait(false);
         }
 
         internal bool WaitPhraseBuild(Guid partId, TimeSpan timeout) {
