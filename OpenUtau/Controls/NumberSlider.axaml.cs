@@ -1,9 +1,11 @@
 using System;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace OpenUtau.App.Controls {
     public partial class NumberSlider : UserControl {
@@ -78,6 +80,7 @@ namespace OpenUtau.App.Controls {
         public event EventHandler? ResetRequested;
 
         private double value;
+        private string? uneditedText;
 
         public NumberSlider() {
             InitializeComponent();
@@ -100,17 +103,30 @@ namespace OpenUtau.App.Controls {
         void ValueBoxKeyDown(object? sender, KeyEventArgs e) {
             if (e.Key == Key.Enter) {
                 CommitInput();
-                TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
+                LeaveValueBox();
                 e.Handled = true;
             } else if (e.Key == Key.Escape) {
-                UpdateValueText();
-                TopLevel.GetTopLevel(this)?.FocusManager?.Focus(null);
+                LeaveValueBox();
                 e.Handled = true;
             }
         }
 
+        void LeaveValueBox() {
+            ValueBox.Text = string.Format(Format, Value);
+            uneditedText = ValueBox.Text;
+            this.GetVisualAncestors().OfType<InputElement>().FirstOrDefault(element => element.Focusable)?.Focus();
+        }
+
+        void ValueBoxGotFocus(object? sender, RoutedEventArgs e) {
+            uneditedText = ValueBox.Text;
+        }
+
         void ValueBoxLostFocus(object? sender, RoutedEventArgs e) {
-            CommitInput();
+            if (ValueBox.Text != uneditedText) {
+                CommitInput();
+            } else {
+                UpdateValueText();
+            }
         }
 
         void CommitInput() {

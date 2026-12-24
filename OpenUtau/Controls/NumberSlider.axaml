@@ -11,7 +11,7 @@
                VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     <TextBox Name="ValueBox" Grid.Column="2" Width="54" Height="24" Margin="0" Padding="4,2" FontSize="12"
                HorizontalContentAlignment="Left" TextAlignment="Left" VerticalContentAlignment="Center"
-               KeyDown="ValueBoxKeyDown" LostFocus="ValueBoxLostFocus"/>
+               KeyDown="ValueBoxKeyDown" GotFocus="ValueBoxGotFocus" LostFocus="ValueBoxLostFocus"/>
     <Slider Grid.Column="4" Name="Slider" Classes="fader" VerticalAlignment="Center" TickPlacement="BottomRight"
             Tag="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"
             IsDirectionReversed="{Binding IsDirectionReversed, RelativeSource={RelativeSource AncestorType=UserControl}}"
