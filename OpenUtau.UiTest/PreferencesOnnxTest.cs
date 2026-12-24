@@ -186,5 +186,37 @@ namespace OpenUtau.UiTest {
                 }
             });
         }
+
+        class ValidationCounter : ICmdSubscriber {
+            public int Count;
+            public void OnNext(UCommand cmd, bool isUndo) {
+                if (cmd is ValidateProjectNotification) {
+                    Count++;
+                }
+            }
+        }
+
+        [Fact]
+        public void OpeningPreferencesDoesNotPhonemizeTheProjectAgain() => HeadlessUi.Run(() => {
+            MainWindowTest.InitCore();
+            string prefsPath = PathManager.Inst.PrefsFilePath;
+            byte[]? origFile = File.Exists(prefsPath) ? File.ReadAllBytes(prefsPath) : null;
+            var counter = new ValidationCounter();
+            DocManager.Inst.AddSubscriber(counter);
+            bool extend = Preferences.Default.ExtendEndingPhonemes;
+            try {
+                var vm = new PreferencesViewModel();
+                Assert.Equal(0, counter.Count);
+                vm.ExtendEndingPhonemes = !extend;
+                Assert.Equal(1, counter.Count);
+                vm.ExtendEndingPhonemes = extend;
+            } finally {
+                DocManager.Inst.RemoveSubscriber(counter);
+                Preferences.Default.ExtendEndingPhonemes = extend;
+            }
+            if (origFile != null) {
+                File.WriteAllBytes(prefsPath, origFile);
+            }
+        });
     }
 }

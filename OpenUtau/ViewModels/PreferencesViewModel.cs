@@ -1171,6 +1171,7 @@ public string AdditionalSingersPath => PathManager.Inst.AdditionalSingersPath;
                     Preferences.Save();
                 });
             this.WhenAnyValue(vm => vm.ExtendEndingPhonemes)
+                .Skip(1)
                 .Subscribe(extend => {
                     Preferences.Default.ExtendEndingPhonemes = extend;
                     Preferences.Save();
