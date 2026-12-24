@@ -15,12 +15,50 @@ using Xunit;
 namespace OpenUtau.Classic {
     [Collection(RenderSingletonCollection.Name)]
     public class SharpWavtoolLockTest {
+        class NamedSinger : USinger {
+            public override string Id => "lock-test-singer";
+        }
+
         static RenderPhrase Phrase() {
             var project = Core.Format.Ustx.Create();
             var part = new UVoicePart { trackNo = 0, duration = 480 };
             part.notes.Add(project.CreateNote(60, 0, 480));
             project.parts.Add(part);
             return TestPhrases.Build(project, project.tracks[0], part).Single();
+        }
+
+        [Fact]
+        public async Task AnExternalWavtoolsPhraseWaitsForAnIdenticalOne() {
+            ToolsManager.Inst.Initialize();
+            var phrase = Phrase();
+            var oto = UOto.OfDummy("A");
+            typeof(UOto).GetProperty(nameof(UOto.File))!.SetValue(oto, "a.wav");
+            typeof(UOto).GetProperty(nameof(UOto.Set))!.SetValue(oto, "set");
+            typeof(RenderPhrase).GetField(nameof(RenderPhrase.singer))!.SetValue(phrase, new NamedSinger());
+            foreach (var phone in phrase.phones) {
+                typeof(RenderPhone).GetProperty(nameof(RenderPhone.oto))!.SetValue(phone, oto);
+                typeof(RenderPhone).GetField(nameof(RenderPhone.envelope))!.SetValue(phone, new[] {
+                    new Vector2(0, 0), new Vector2(5, 100), new Vector2(5, 100), new Vector2(400, 100), new Vector2(435, 0),
+                });
+            }
+            string path = Path.Combine(PathManager.Inst.CachePath, $"cat-{phrase.hash:x16}.wav");
+            Directory.CreateDirectory(PathManager.Inst.CachePath);
+            File.Delete(path);
+            try {
+                Task<RenderResult> render;
+                bool waited;
+                lock (Renderers.GetCacheLock(path)) {
+                    render = Task.Factory.StartNew(() => new ClassicRenderer().RenderExternal(
+                        phrase, new Progress(1), 0, new CancellationTokenSource(), false), TaskCreationOptions.LongRunning);
+                    waited = !((IAsyncResult)render).AsyncWaitHandle.WaitOne(300);
+                    Core.Format.Wave.WriteMono16Wav(path, Enumerable.Repeat(0.5f, 1234).ToArray());
+                }
+                var result = await render;
+                Assert.True(waited);
+                Assert.Equal(1234, result.samples.Length);
+            } finally {
+                File.Delete(path);
+            }
         }
 
         [Fact]

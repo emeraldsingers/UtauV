@@ -117,28 +117,22 @@ namespace OpenUtau.Classic {
             var wavPath = Path.Join(PathManager.Inst.CachePath, $"cat-{phrase.hash:x16}.wav");
             phrase.AddCacheFile(wavPath);
             var result = Layout(phrase);
-            if (File.Exists(wavPath)) {
-                try {
-                    using (var waveStream = Wave.OpenFile(wavPath)) {
-                        result.samples = Wave.GetSamples(waveStream.ToSampleProvider().ToMono(1, 0));
-                    }
-                } catch (Exception e) {
-                    Log.Error(e, $"Failed to render: failed to open {wavPath}");
-                }
-            }
-            if (result.samples == null) {
-                var copied = new List<ResamplerItem>();
-                try {
-                    foreach (var item in resamplerItems) {
-                        VoicebankFiles.Inst.CopySourceTemp(item.inputFile, item.inputTemp, item.resampler);
-                        copied.Add(item);
-                    }
-                    var wavtool = ToolsManager.Inst.GetWavtool(phrase.wavtool);
-                    result.samples = wavtool.Concatenate(resamplerItems, wavPath, cancellation);
-                } finally {
-                    bool succeeded = result.samples?.Length > 0;
-                    foreach (var item in copied) {
-                        VoicebankFiles.Inst.CopyBackMetaFiles(item.inputFile, item.inputTemp, item.resampler, succeeded);
+            lock (Renderers.GetCacheLock(wavPath)) {
+                result.samples = Wave.TryReadCache(wavPath);
+                if (result.samples == null) {
+                    var copied = new List<ResamplerItem>();
+                    try {
+                        foreach (var item in resamplerItems) {
+                            VoicebankFiles.Inst.CopySourceTemp(item.inputFile, item.inputTemp, item.resampler);
+                            copied.Add(item);
+                        }
+                        var wavtool = ToolsManager.Inst.GetWavtool(phrase.wavtool);
+                        result.samples = wavtool.Concatenate(resamplerItems, wavPath, cancellation);
+                    } finally {
+                        bool succeeded = result.samples?.Length > 0;
+                        foreach (var item in copied) {
+                            VoicebankFiles.Inst.CopyBackMetaFiles(item.inputFile, item.inputTemp, item.resampler, succeeded);
+                        }
                     }
                 }
             }
