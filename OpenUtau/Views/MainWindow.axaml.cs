@@ -2309,7 +2309,9 @@ namespace OpenUtau.App.Views {
                     Duration: newDuration,
                     Notes: mergedNotes,
                     Curves: mergedCurves,
-                    MaskedCurves: leftPart.MaskedCurves);
+                    MaskedCurves: System.Collections.Immutable.ImmutableArray<Core.Doc.MaskedCurveDoc>.Empty)
+                    .WithMasksAndLocksOf(leftPart, int.MinValue, leftPart.Duration, 0)
+                    .WithMasksAndLocksOf(rightPart, 0, int.MaxValue, deltaPos);
             });
             DocManager.Inst.StartUndoGroup("command.part.edit");
             for (int i = selectedParts.Count - 1; i >= 0; i--) {
@@ -2365,7 +2367,8 @@ namespace OpenUtau.App.Views {
                 Duration: tick - vp.Position,
                 Notes: GetNotes(vp.Notes, splitRel, after: false),
                 Curves: GetCurves(vp.Curves, splitRel, after: false),
-                MaskedCurves: System.Collections.Immutable.ImmutableArray<Core.Doc.MaskedCurveDoc>.Empty);
+                MaskedCurves: System.Collections.Immutable.ImmutableArray<Core.Doc.MaskedCurveDoc>.Empty)
+                .WithMasksAndLocksOf(vp, int.MinValue, splitRel, 0);
             var secondPart = new Core.Doc.VoicePartDoc(
                 Id: Guid.NewGuid(),
                 Name: vp.Name + "-2",
@@ -2375,7 +2378,8 @@ namespace OpenUtau.App.Views {
                 Duration: vp.End - tick,
                 Notes: GetNotes(vp.Notes, splitRel, after: true),
                 Curves: GetCurves(vp.Curves, splitRel, after: true),
-                MaskedCurves: System.Collections.Immutable.ImmutableArray<Core.Doc.MaskedCurveDoc>.Empty);
+                MaskedCurves: System.Collections.Immutable.ImmutableArray<Core.Doc.MaskedCurveDoc>.Empty)
+                .WithMasksAndLocksOf(vp, splitRel, int.MaxValue, -splitRel);
 
             DocManager.Inst.StartUndoGroup();
             DocManager.Inst.ExecuteCmd(new RemovePartCommand(vp.Id));

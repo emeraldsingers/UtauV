@@ -200,6 +200,52 @@ namespace OpenUtau.UiTest {
             });
         }
 
+        [Fact]
+        public void SplittingAndMergingKeepsTakeLocksAndPitchOverrides() => WithMainWindow(nameof(SplittingAndMergingKeepsTakeLocksAndPitchOverrides), window => {
+            var override0 = MaskedCurveDoc.WithLine(Core.Format.Ustx.PITO, null, 100, 6000, 1900, 6180);
+            var part = new VoicePartDoc(
+                Id: Guid.NewGuid(),
+                Name: "New Part",
+                Comment: string.Empty,
+                TrackNo: 0,
+                Position: 480,
+                Duration: 1920,
+                Notes: ImmutableArray.Create(NoteDoc.CreateDefault(60, 0, 480), NoteDoc.CreateDefault(62, 1440, 480)),
+                Curves: ImmutableArray<CurveDoc>.Empty,
+                MaskedCurves: ImmutableArray.Create(override0),
+                PreservedRanges: ImmutableArray.Create(new TickRangeDoc(200, 400), new TickRangeDoc(600, 1300)));
+            void Run(string command, PartDoc on) {
+                var field = typeof(MainWindow).GetField(command, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                ((System.Windows.Input.ICommand)field!.GetValue(window)!).Execute(on);
+                HeadlessUi.Flush();
+            }
+            VoicePartDoc[] Parts() => DocManager.Inst.ProjectDoc.Parts.OfType<VoicePartDoc>().OrderBy(p => p.Position).ToArray();
+            DocManager.Inst.StartUndoGroup("test");
+            DocManager.Inst.ExecuteCmd(new AddPartCommand(part));
+            DocManager.Inst.EndUndoGroup();
+            DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(480 + 960));
+            Run("PartSplitCommand", Parts().Single());
+
+            var halves = Parts();
+            Assert.Equal(new[] { 480, 1440 }, halves.Select(p => p.Position));
+            Assert.Equal(new[] { new TickRangeDoc(200, 400), new TickRangeDoc(600, 960) }, halves[0].PreservedRanges);
+            Assert.Equal(new[] { new TickRangeDoc(0, 340) }, halves[1].PreservedRanges);
+            Assert.True(halves[0].FindMaskedCurve(Core.Format.Ustx.PITO)!.TrySample(500, out float left));
+            Assert.Equal(6040, left, 1);
+            Assert.False(halves[0].FindMaskedCurve(Core.Format.Ustx.PITO)!.TrySample(1000, out _));
+            Assert.True(halves[1].FindMaskedCurve(Core.Format.Ustx.PITO)!.TrySample(540, out float right));
+            Assert.Equal(6140, right, 1);
+
+            foreach (var half in halves) {
+                ViewModelOf(window).TracksViewModel.SelectPart(half.Id);
+            }
+            Run("PartMergeCommand", halves[0]);
+            var merged = Parts().Single();
+            Assert.Equal(part.PreservedRanges, merged.PreservedRanges);
+            Assert.Equal(override0.Runs.Single().X, merged.FindMaskedCurve(Core.Format.Ustx.PITO)!.Runs.Single().X);
+            Assert.Equal(override0.Runs.Single().Ys, merged.FindMaskedCurve(Core.Format.Ustx.PITO)!.Runs.Single().Ys);
+        });
+
         class FakeSinger : USinger {
             readonly string name;
             readonly USingerType type;

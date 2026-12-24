@@ -462,6 +462,32 @@ namespace OpenUtau.Core.Doc {
                 : this with { Curves = Curves.Add(curve) };
         }
 
+        public VoicePartDoc WithMasksAndLocksOf(VoicePartDoc source, int start, int end, int shift) {
+            var part = this;
+            foreach (var curve in source.MaskedCurves) {
+                var values = curve.Runs
+                    .SelectMany(run => run.Ys.Select((y, i) => (x: run.X + i * CurveDoc.Interval, y)))
+                    .Where(v => v.x >= start && v.x <= end)
+                    .Select(v => (v.x + shift, v.y));
+                part = part.WithMaskedCurve(curve.Abbr,
+                    MaskedCurveDoc.WithValues(curve.Abbr, part.FindMaskedCurve(curve.Abbr), values));
+            }
+            if (source.PreservedRanges.IsDefaultOrEmpty) {
+                return part;
+            }
+            var ranges = source.PreservedRanges
+                .Select(r => new UTickRange(Math.Max(r.Start, start) + shift, Math.Min(r.End, end) + shift));
+            if (!part.PreservedRanges.IsDefaultOrEmpty) {
+                ranges = ranges.Concat(part.PreservedRanges.Select(r => new UTickRange(r.Start, r.End)));
+            }
+            var normalized = SetPreservedRangesCommand.Normalize(ranges);
+            return part with {
+                PreservedRanges = normalized == null
+                    ? ImmutableArray<TickRangeDoc>.Empty
+                    : normalized.Select(r => new TickRangeDoc(r.start, r.end)).ToImmutableArray(),
+            };
+        }
+
         public MaskedCurveDoc? FindMaskedCurve(string abbr) {
             for (int i = 0; i < MaskedCurves.Length; i++) {
                 if (MaskedCurves[i].Abbr == abbr) {
