@@ -811,5 +811,29 @@ namespace OpenUtau.UiTest {
                 model.ToolIndex = tool;
             }
         });
+
+        [Fact]
+        public void TheViewFollowsNotesVerticallyOnlyWhilePlaying() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            bool follow = notesVm.ShowPlaybackVerticalFollow;
+            try {
+                notesVm.ShowPlaybackVerticalFollow = true;
+                notesVm.TrackOffset = 0;
+                HeadlessUi.Flush();
+                void Notify(bool waiting, bool pause) {
+                    for (int i = 0; i < 5; i++) {
+                        Thread.Sleep(20);
+                        DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(100, waiting, pause));
+                    }
+                }
+                Notify(waiting: false, pause: true);
+                Assert.Equal(0, notesVm.TrackOffset);
+                Notify(waiting: true, pause: false);
+                Assert.Equal(0, notesVm.TrackOffset);
+                Notify(waiting: false, pause: false);
+                Assert.True(notesVm.TrackOffset > 0);
+            } finally {
+                notesVm.ShowPlaybackVerticalFollow = follow;
+            }
+        });
     }
 }

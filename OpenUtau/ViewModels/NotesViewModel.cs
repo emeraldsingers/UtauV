@@ -1715,7 +1715,9 @@ namespace OpenUtau.App.ViewModels {
                     if (!setPlayPosTick.pause || Preferences.Default.LockStartTime == 1) {
                         MaybeAutoScroll(PlayPosX);
                     }
-                    MaybeAutoScrollVertical();
+                    if (!setPlayPosTick.pause && !setPlayPosTick.waitingRendering) {
+                        MaybeAutoScrollVertical();
+                    }
                 } else if (cmd is SetRangeSelectionNotification) {
                     UpdateHighlight();
                 } else if (cmd is FocusNoteNotification focusNote) {
