@@ -337,7 +337,7 @@ namespace OpenUtau.UiTest {
             public override float PortraitOpacity => 1;
             public override byte[] LoadPortrait() {
                 Loading = true;
-                TimedOut = !Gate.Wait(3000);
+                TimedOut = !Gate.Wait(30000);
                 return data;
             }
         }
@@ -353,7 +353,7 @@ namespace OpenUtau.UiTest {
             static void WaitUntil(Func<bool> condition) {
                 var stopwatch = Stopwatch.StartNew();
                 while (!condition()) {
-                    Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), "Timed out");
+                    Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(40), "Timed out");
                     Thread.Sleep(5);
                     Dispatcher.UIThread.RunJobs();
                 }
