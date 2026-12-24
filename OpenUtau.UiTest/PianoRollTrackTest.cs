@@ -835,5 +835,25 @@ namespace OpenUtau.UiTest {
                 notesVm.ShowPlaybackVerticalFollow = follow;
             }
         });
+
+        [Fact]
+        public void FollowingPlaybackScrollsByWholePixels() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            int autoScroll = Core.Util.Preferences.Default.PlaybackAutoScroll;
+            try {
+                Core.Util.Preferences.Default.PlaybackAutoScroll = 1;
+                notesVm.TickWidth = 0.37;
+                notesVm.TickOffset = 0;
+                HeadlessUi.Flush();
+                int start = notesVm.PointToTick(new Point(notesVm.Bounds.Width, 0));
+                for (int i = 0; i < 20; i++) {
+                    DocManager.Inst.ExecuteCmd(new SetPlayPosTickNotification(start + i * 7));
+                    double pixels = notesVm.TickOffset * notesVm.TickWidth;
+                    Assert.Equal(Math.Round(pixels), pixels, 6);
+                }
+                Assert.True(notesVm.TickOffset > 0);
+            } finally {
+                Core.Util.Preferences.Default.PlaybackAutoScroll = autoScroll;
+            }
+        });
     }
 }

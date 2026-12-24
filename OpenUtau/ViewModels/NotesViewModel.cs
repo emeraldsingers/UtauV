@@ -1847,7 +1847,16 @@ namespace OpenUtau.App.ViewModels {
 
         private void AutoScroll(double positionX) {
             double scrollDelta = GetScrollValueDelta(positionX);
-            TickOffset = ClampTickOffset(TickOffset + scrollDelta);
+            if (scrollDelta == 0) {
+                return;
+            }
+            double next = ClampTickOffset(TickOffset + scrollDelta);
+            if (TickWidth > 0 && next > HScrollBarMin && next < HScrollBarMax) {
+                next = Math.Round(next * TickWidth) / TickWidth;
+            }
+            if (next != TickOffset) {
+                TickOffset = next;
+            }
         }
 
         private void ResetPlaybackVerticalFollow() {
