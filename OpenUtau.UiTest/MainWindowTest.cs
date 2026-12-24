@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +15,7 @@ using OpenUtau.App.ViewModels;
 using OpenUtau.App.Views;
 using OpenUtau.Classic;
 using OpenUtau.Core;
+using OpenUtau.Core.Doc;
 using OpenUtau.Core.Ustx;
 using OpenUtau.Core.Util;
 using Xunit;
@@ -123,6 +126,69 @@ namespace OpenUtau.UiTest {
                 Assert.All(headers, header => AssertHasSize(header));
                 AssertHasSize(window.FindControl<Control>("partsCanvas"));
                 AssertRendered(window);
+            });
+        }
+
+        [Fact]
+        public void OpeningAPartGivesThePianoRollTheKeyboard() {
+            WithMainWindow(nameof(OpeningAPartGivesThePianoRollTheKeyboard), window => {
+                bool detach = Preferences.Default.DetachPianoRoll;
+                bool preRender = Preferences.Default.PreRender;
+                Preferences.Default.DetachPianoRoll = false;
+                Preferences.Default.PreRender = false;
+                try {
+                    Click(window, FindButtonWithText(window, "welcome.new"));
+                    var part = new VoicePartDoc(
+                        Id: Guid.NewGuid(),
+                        Name: "New Part",
+                        Comment: string.Empty,
+                        TrackNo: 0,
+                        Position: 0,
+                        Duration: 3840,
+                        Notes: ImmutableArray.Create(NoteDoc.CreateDefault(60, 480, 480)),
+                        Curves: ImmutableArray<CurveDoc>.Empty,
+                        MaskedCurves: ImmutableArray<MaskedCurveDoc>.Empty);
+                    DocManager.Inst.StartUndoGroup("command.part.add");
+                    DocManager.Inst.ExecuteCmd(new AddPartCommand(part));
+                    DocManager.Inst.EndUndoGroup();
+                    HeadlessUi.Flush();
+
+                    var partControl = window.GetVisualDescendants().OfType<Control>().First(c => c.GetType().Name == "PartControl");
+                    var point = partControl.TranslatePoint(new Point(20, 10), window)!.Value;
+                    for (int i = 0; i < 2; i++) {
+                        window.MouseDown(point, MouseButton.Left);
+                        window.MouseUp(point, MouseButton.Left);
+                    }
+                    NotesViewModel? NotesVm() => (window.GetVisualDescendants().OfType<PianoRoll>().FirstOrDefault()
+                        ?.DataContext as PianoRollViewModel)?.NotesViewModel;
+                    var stopwatch = Stopwatch.StartNew();
+                    while (NotesVm()?.PartId != part.Id) {
+                        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), "The piano roll did not open");
+                        Thread.Sleep(5);
+                        HeadlessUi.Flush();
+                    }
+                    HeadlessUi.Flush();
+                    HeadlessUi.Errors.Clear();
+
+                    void Press(Key key, RawInputModifiers modifiers) {
+                        window.KeyPress(key, modifiers, PhysicalKey.None, null);
+                        window.KeyRelease(key, modifiers, PhysicalKey.None, null);
+                        HeadlessUi.Flush();
+                    }
+                    NoteDoc[] Notes() => DocManager.Inst.ProjectDoc.TryGetVoicePart(part.Id, out var live)
+                        ? live!.Notes.ToArray() : Array.Empty<NoteDoc>();
+                    Press(Key.A, RawInputModifiers.Control);
+                    Press(Key.Right, RawInputModifiers.Control);
+                    Assert.True(Notes().Single().Position > 480);
+                    Press(Key.Up, RawInputModifiers.Control);
+                    Assert.Equal(72, Notes().Single().Tone);
+                    Press(Key.Delete, RawInputModifiers.None);
+                    Assert.True(DocManager.Inst.ProjectDoc.TryGetVoicePart(part.Id, out _));
+                    Assert.Empty(Notes());
+                } finally {
+                    Preferences.Default.DetachPianoRoll = detach;
+                    Preferences.Default.PreRender = preRender;
+                }
             });
         }
 

@@ -1781,7 +1781,7 @@ namespace OpenUtau.App.Views {
                     pianoRollWindow.Activate();
                 } else {
                     viewModel.ShowPianoRoll = true;
-                    pianoRoll.Focus();
+                    Dispatcher.UIThread.Post(() => pianoRoll?.Focus(), DispatcherPriority.Input);
                 }
                 int tick = viewModel.TracksViewModel.PointToTick(args.GetPosition(canvas));
                 DocManager.Inst.ExecuteCmd(new LoadPartNotification(hitPartControl.PartId, tick));
