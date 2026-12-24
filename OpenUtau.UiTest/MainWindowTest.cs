@@ -293,6 +293,75 @@ namespace OpenUtau.UiTest {
             }
         });
 
+        [Theory]
+        [InlineData(null)]
+        [InlineData("button.cancel")]
+        [InlineData("button.yes")]
+        public void ClosingTheRecoveryQuestionKeepsTheUnsavedEdits(string? answer) => WithMainWindow(nameof(ClosingTheRecoveryQuestionKeepsTheUnsavedEdits), window => {
+            void WaitFor(Task task) {
+                var stopwatch = Stopwatch.StartNew();
+                while (!task.IsCompleted) {
+                    Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), "Timed out");
+                    Thread.Sleep(5);
+                    HeadlessUi.Flush();
+                }
+                task.GetAwaiter().GetResult();
+            }
+            string root = System.IO.Directory.CreateTempSubdirectory("recovery-test").FullName;
+            try {
+                string path = System.IO.Path.Combine(root, "song.ustx");
+                WaitFor(DocManager.Inst.SaveProjectAsync(path));
+                DocManager.Inst.StartUndoGroup("command.part.add");
+                DocManager.Inst.ExecuteCmd(new AddPartCommand(new VoicePartDoc(
+                    Id: Guid.NewGuid(),
+                    Name: "Unsaved",
+                    Comment: string.Empty,
+                    TrackNo: 0,
+                    Position: 0,
+                    Duration: 1920,
+                    Notes: ImmutableArray<NoteDoc>.Empty,
+                    Curves: ImmutableArray<CurveDoc>.Empty,
+                    MaskedCurves: ImmutableArray<MaskedCurveDoc>.Empty)));
+                DocManager.Inst.EndUndoGroup();
+                WaitFor(DocManager.Inst.FlushHistoryAsync());
+                string copy = System.IO.Path.Combine(root, "copy", "song.ustx");
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(copy)!);
+                foreach (string file in System.IO.Directory.GetFiles(root)) {
+                    using var from = new System.IO.FileStream(file, System.IO.FileMode.Open, System.IO.FileAccess.Read,
+                        System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
+                    using var to = System.IO.File.Create(System.IO.Path.Combine(root, "copy", System.IO.Path.GetFileName(file)));
+                    from.CopyTo(to);
+                }
+                Assert.True(Core.Format.Formats.HasUncommittedHistory(copy));
+
+                var viewModel = ViewModelOf(window);
+                viewModel.Page = 0;
+                var opening = viewModel.OpenRecentAsync(copy);
+                HeadlessUi.Flush();
+                var box = window.OwnedWindows.OfType<MessageBox>().Single();
+                if (answer == null) {
+                    box.Close();
+                } else {
+                    Click(box, FindButtonWithText(box, answer));
+                }
+                WaitFor(opening);
+
+                if (answer == "button.yes") {
+                    Assert.Equal(1, viewModel.Page);
+                    Assert.Equal("Unsaved", DocManager.Inst.ProjectDoc.Parts.Single().Name);
+                } else {
+                    Assert.Equal(0, viewModel.Page);
+                    Assert.True(Core.Format.Formats.HasUncommittedHistory(copy));
+                }
+            } finally {
+                DocManager.Inst.ExecuteCmd(new LoadProjectNotification(MutableProjectBridge.FromMutable(Core.Format.Ustx.Create())));
+                WaitFor(DocManager.Inst.FlushHistoryAsync());
+                try {
+                    System.IO.Directory.Delete(root, true);
+                } catch (System.IO.IOException) { }
+            }
+        });
+
         class FakeSinger : USinger {
             readonly string name;
             readonly USingerType type;

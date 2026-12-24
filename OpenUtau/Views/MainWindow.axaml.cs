@@ -377,8 +377,9 @@ namespace OpenUtau.App.Views {
                 return;
             }
             try {
-                await viewModel.OpenProjectAsync(files, svpOptions);
-                viewModel.Page = 1;
+                if (await viewModel.OpenProjectAsync(files, svpOptions)) {
+                    viewModel.Page = 1;
+                }
             } catch (Exception e) {
                 Log.Error(e, $"Failed to open files {string.Join("\n", files)}");
                 _ = await MessageBox.ShowError(this, new MessageCustomizableException($"Failed to open files {string.Join("\n", files)}", $"<translate:errors.failed.openfile>:\n{string.Join("\n", files)}", e));
@@ -1370,7 +1371,9 @@ namespace OpenUtau.App.Views {
 
                     if (asNewProject) {
                         try {
-                            await viewModel.OpenProjectAsync(projectFiles, dropSvpOptions);
+                            if (!await viewModel.OpenProjectAsync(projectFiles, dropSvpOptions)) {
+                                return;
+                            }
                         } catch (Exception e) {
                             Log.Error(e, $"Failed to open files {string.Join("\n", projectFiles)}");
                             _ = await MessageBox.ShowError(this, 
@@ -2672,13 +2675,17 @@ namespace OpenUtau.App.Views {
             Preferences.Save();
         }
 
-        private async Task<bool> AskRecoverHistory(string filePath) {
+        private async Task<bool?> AskRecoverHistory(string filePath) {
             var result = await MessageBox.Show(
                 this,
                 $"{ThemeManager.GetString("dialogs.recovery.prompt")}\n{filePath}",
                 ThemeManager.GetString("dialogs.recovery.caption"),
-                MessageBox.MessageBoxButtons.YesNo);
-            return result == MessageBox.MessageBoxResult.Yes;
+                MessageBox.MessageBoxButtons.YesNoCancel);
+            return result switch {
+                MessageBox.MessageBoxResult.Yes => true,
+                MessageBox.MessageBoxResult.No => false,
+                _ => null,
+            };
         }
 
         private async Task<bool> AskIfSaveAndContinue() {

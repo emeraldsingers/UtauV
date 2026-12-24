@@ -74,7 +74,7 @@ namespace OpenUtau.App.ViewModels {
         [Reactive] public partial bool HasRecovery { get; set; } = false;
         [Reactive] public partial string RecoveryPath { get; set; } = String.Empty;
         [Reactive] public partial string RecoveryString { get; set; } = String.Empty;
-        public Func<string, Task<bool>>? AskRecoverHistory { get; set; }
+        public Func<string, Task<bool?>>? AskRecoverHistory { get; set; }
 
         [Reactive] public partial PlaybackViewModel PlaybackViewModel { get; set; }
         [Reactive] public partial TracksViewModel TracksViewModel { get; set; }
@@ -219,8 +219,9 @@ namespace OpenUtau.App.ViewModels {
 
         private async Task OpenStartupArgAsync(string path) {
             try {
-                await OpenProjectAsync(new[] { path });
-                Page = 1;
+                if (await OpenProjectAsync(new[] { path })) {
+                    Page = 1;
+                }
             } catch (Exception e) {
                 var customEx = new MessageCustomizableException($"Failed to open file {path}", $"<translate:errors.failed.openfile>: {path}", e);
                 DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
@@ -275,17 +276,22 @@ namespace OpenUtau.App.ViewModels {
             }
         }
 
-        public async Task OpenProjectAsync(string[] files, Core.Format.SvpImportOptions? svpOptions = null) {
+        public async Task<bool> OpenProjectAsync(string[] files, Core.Format.SvpImportOptions? svpOptions = null) {
             if (files == null || files.Length == 0) {
-                return;
+                return false;
             }
             bool recover = false;
             if (files.Length == 1
                 && AskRecoverHistory != null
                 && Core.Format.Formats.HasUncommittedHistory(files[0])) {
-                recover = await AskRecoverHistory(files[0]);
+                var answer = await AskRecoverHistory(files[0]);
+                if (answer == null) {
+                    return false;
+                }
+                recover = answer.Value;
             }
             OpenProject(files, recover, svpOptions);
+            return true;
         }
 
         public bool RecoverProject(string path) {
@@ -312,8 +318,9 @@ namespace OpenUtau.App.ViewModels {
 
         public async Task OpenRecentAsync(string file) {
             try {
-                await OpenProjectAsync(new string[] { file });
-                Page = 1;
+                if (await OpenProjectAsync(new string[] { file })) {
+                    Page = 1;
+                }
             } catch (Exception e) {
                 var customEx = new MessageCustomizableException("Failed to open recent", "<translate:errors.failed.openfile>: recent project", e);
                 DocManager.Inst.ExecuteCmd(new ErrorMessageNotification(customEx));
