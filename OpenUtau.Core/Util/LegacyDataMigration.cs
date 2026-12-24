@@ -35,10 +35,7 @@ namespace OpenUtau.Core.Util {
 
         public bool IsNeeded() {
             try {
-                return sources.Any(source => entries.Any(entry => {
-                    string path = Path.Combine(source, entry);
-                    return File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
-                }) || IsRootEntryPending(source));
+                return sources.Any(source => entries.Any(entry => IsEntryPending(source, entry)) || IsRootEntryPending(source));
             } catch (Exception e) {
                 Log.Error(e, "Failed to probe legacy data.");
                 return false;
@@ -46,6 +43,18 @@ namespace OpenUtau.Core.Util {
         }
 
         record Unit(string From, string To, string Label);
+
+        static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+
+        bool IsEntryPending(string source, string entry) {
+            string from = Path.Combine(source, entry);
+            string to = Path.Combine(dataPath, entry);
+            if (File.Exists(from)) {
+                return !Exists(to);
+            }
+            return Directory.Exists(from) && Directory.EnumerateFileSystemEntries(from)
+                .Any(child => !Exists(Path.Combine(to, Path.GetFileName(child))));
+        }
 
         bool IsRootEntryPending(string source) {
             return !SamePath(source, rootPath) && rootEntries.Any(entry =>

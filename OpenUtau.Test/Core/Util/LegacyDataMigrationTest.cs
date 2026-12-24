@@ -47,7 +47,14 @@ namespace OpenUtau.Core.Util {
                 Directory.CreateDirectory(Path.Combine(data, "Singers", "Voice"));
                 File.WriteAllText(Path.Combine(data, "Singers", "Voice", "new.txt"), "new");
 
-                new LegacyDataMigration(data, new[] { bin }).Run();
+                Directory.CreateDirectory(Path.Combine(bin, "Logs"));
+                File.WriteAllText(Path.Combine(bin, "Logs", "log.txt"), "old");
+                Directory.CreateDirectory(Path.Combine(data, "Logs"));
+                File.WriteAllText(Path.Combine(data, "Logs", "log.txt"), "new");
+
+                var migration = new LegacyDataMigration(data, new[] { bin });
+                migration.Run();
+                Assert.False(migration.IsNeeded());
 
                 Assert.True(File.Exists(Path.Combine(data, "Singers", "Voice", "new.txt")));
                 Assert.False(File.Exists(Path.Combine(data, "Singers", "Voice", "old.txt")));
