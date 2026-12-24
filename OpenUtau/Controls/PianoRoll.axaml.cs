@@ -993,7 +993,7 @@ namespace OpenUtau.App.Controls {
             }
             EditTools tool = ViewModel.EditTool.CurrentTool;
             // Pitch Tools (PITD)
-            if (ViewModel.EditTool.IsPitchTool) {
+            if (ViewModel.EditTool.IsPitchTool && tool != EditTools.PitchPointTool) {
                 ViewModel.NotesViewModel.DeselectNotes();
                 if (args.KeyModifiers != cmdKey) {
                     bool overwrite = ViewModel.EditTool.OverwritePitch;
@@ -1121,7 +1121,7 @@ namespace OpenUtau.App.Controls {
                 ViewModel.NotesContextMenuItems.Clear();
             }
             // Pitch Tools (PITD)
-            if (ViewModel.EditTool.IsPitchTool) {
+            if (ViewModel.EditTool.IsPitchTool && ViewModel.EditTool.CurrentTool != EditTools.PitchPointTool) {
                 editState = new ResetPitchState(control, ViewModel, this);
                 return;
             }

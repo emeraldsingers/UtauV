@@ -685,5 +685,52 @@ namespace OpenUtau.UiTest {
                 Core.Util.Preferences.Default.PreRender = preRender;
             }
         });
+
+        [Fact]
+        public void ThePitchPointToolMovesAddsAndListsPitchPoints() => WithPianoRoll((window, notesVm, canvas, parts) => {
+            var model = ((PianoRoll)window.Content!).ViewModel;
+            int tool = model.ToolIndex;
+            bool showPitch = notesVm.ShowPitch;
+            NoteDoc Note() => LivePart(parts[0].Id).Notes[1];
+            Point At(double x, double y) {
+                var timeAxis = DocManager.Inst.ProjectDoc.TimeAxis;
+                double notePosMs = timeAxis.TickPosToMsPos(parts[0].Position + Note().Position);
+                int tick = timeAxis.MsPosToTickPos(notePosMs + x) - parts[0].Position;
+                return canvas.TranslatePoint(notesVm.TickToneToPoint(tick, Note().AdjustedTone + y / 10)
+                    + new Point(0, notesVm.TrackHeight / 2), window)!.Value;
+            }
+            try {
+                model.ToolIndex = 4;
+                notesVm.TickWidth = 1;
+                notesVm.TickOffset = notesVm.ClampTickOffset(480);
+                foreach (bool shown in new[] { true, false }) {
+                    notesVm.ShowPitch = shown;
+                    HeadlessUi.Flush();
+                    var last = Note().Pitch.Data[^1];
+                    var from = At(last.X, last.Y);
+                    window.MouseDown(from, MouseButton.Left);
+                    window.MouseMove(from + new Point(60, 0), RawInputModifiers.LeftMouseButton);
+                    window.MouseUp(from + new Point(60, 0), MouseButton.Left);
+                    HeadlessUi.Flush();
+                    Assert.True(Note().Pitch.Data[^1].X > last.X, $"The point stayed (pitch shown: {shown})");
+                }
+                int count = Note().Pitch.Data.Length;
+                var (a, b) = (Note().Pitch.Data[0], Note().Pitch.Data[1]);
+                Click(window, At((a.X + b.X) / 2, (a.Y + b.Y) / 2));
+                Assert.Equal(count + 1, Note().Pitch.Data.Length);
+
+                notesVm.ShowPitch = true;
+                HeadlessUi.Flush();
+                var end = Note().Pitch.Data[^1];
+                window.MouseDown(At(end.X, end.Y), MouseButton.Right);
+                window.MouseUp(At(end.X, end.Y), MouseButton.Right);
+                HeadlessUi.Flush();
+                Assert.NotEmpty(model.NotesContextMenuItems);
+                Assert.Empty(LivePart(parts[0].Id).Curves);
+            } finally {
+                model.ToolIndex = tool;
+                notesVm.ShowPitch = showPitch;
+            }
+        });
     }
 }

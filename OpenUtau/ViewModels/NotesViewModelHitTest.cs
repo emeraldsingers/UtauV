@@ -252,7 +252,7 @@ namespace OpenUtau.App.ViewModels {
         }
 
         public PitchPointHitInfo HitTestPitchPoint(Point point, bool pitchPointTool) {
-            if (!TryGetOpenPart(out var doc, out var partDoc) || !viewModel.ShowPitch) {
+            if (!TryGetOpenPart(out var doc, out var partDoc) || (!viewModel.ShowPitch && !pitchPointTool)) {
                 return default;
             }
             var timeAxis = doc.TimeAxis;
