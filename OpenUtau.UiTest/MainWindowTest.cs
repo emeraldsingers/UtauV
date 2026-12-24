@@ -246,6 +246,53 @@ namespace OpenUtau.UiTest {
             Assert.Equal(override0.Runs.Single().Ys, merged.FindMaskedCurve(Core.Format.Ustx.PITO)!.Runs.Single().Ys);
         });
 
+        [Fact]
+        public void OpeningAPartWithALostReleaseLeavesNoPartDragBehind() => WithMainWindow(nameof(OpeningAPartWithALostReleaseLeavesNoPartDragBehind), window => {
+            bool detach = Preferences.Default.DetachPianoRoll;
+            bool preRender = Preferences.Default.PreRender;
+            Preferences.Default.DetachPianoRoll = false;
+            Preferences.Default.PreRender = false;
+            try {
+                Click(window, FindButtonWithText(window, "welcome.new"));
+                var part = new VoicePartDoc(
+                    Id: Guid.NewGuid(),
+                    Name: "New Part",
+                    Comment: string.Empty,
+                    TrackNo: 0,
+                    Position: 0,
+                    Duration: 3840,
+                    Notes: ImmutableArray.Create(NoteDoc.CreateDefault(60, 480, 480)),
+                    Curves: ImmutableArray<CurveDoc>.Empty,
+                    MaskedCurves: ImmutableArray<MaskedCurveDoc>.Empty);
+                DocManager.Inst.StartUndoGroup("command.part.add");
+                DocManager.Inst.ExecuteCmd(new AddPartCommand(part));
+                DocManager.Inst.EndUndoGroup();
+                HeadlessUi.Flush();
+
+                var partControl = window.GetVisualDescendants().OfType<Control>().First(c => c.GetType().Name == "PartControl");
+                var point = partControl.TranslatePoint(new Point(20, 10), window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                window.MouseDown(point, MouseButton.Left);
+                var stopwatch = Stopwatch.StartNew();
+                while ((window.GetVisualDescendants().OfType<PianoRoll>().FirstOrDefault()
+                        ?.DataContext as PianoRollViewModel)?.NotesViewModel.PartId != part.Id) {
+                    Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), "The piano roll did not open");
+                    Thread.Sleep(5);
+                    HeadlessUi.Flush();
+                }
+                HeadlessUi.Flush();
+                Assert.Null(typeof(MainWindow).GetField("partEditState",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window));
+                Assert.False(DocManager.Inst.HasOpenUndoGroup);
+                Assert.DoesNotContain(HeadlessUi.Errors.Snapshot(), e => e.Contains("undoGroup"));
+                HeadlessUi.Errors.Clear();
+            } finally {
+                Preferences.Default.DetachPianoRoll = detach;
+                Preferences.Default.PreRender = preRender;
+            }
+        });
+
         class FakeSinger : USinger {
             readonly string name;
             readonly USingerType type;

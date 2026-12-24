@@ -1753,6 +1753,11 @@ namespace OpenUtau.App.Views {
                     return;
                 }
                 if (pianoRoll == null) {
+                    if (partEditState != null) {
+                        partEditState.End(args.Pointer, args.GetPosition(partEditState.control));
+                        partEditState = null;
+                        Cursor = null;
+                    }
                     LoadingWindow.BeginLoading(this);
 
                     var model = await Task.Run<PianoRollViewModel>(() => new PianoRollViewModel());
